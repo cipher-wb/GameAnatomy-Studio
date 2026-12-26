@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M3_LevelDesign",
+  "description": "Spatial topology, ability gating, dungeon pacing, checkpoints, shortcuts, and exploration flow.",
+  "type": "object",
+  "required": ["design_philosophy", "zones"],
+  "properties": {
+    "design_philosophy": { "type": "string" },
+    "ability_gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ability", "acquired_at", "unlocks"],
+        "properties": {
+          "ability": { "type": "string" },
+          "acquired_at": { "type": "string" },
+          "unlocks": { "type": "string" },
+          "backtrack_reward": { "type": "string" }
+        }
+      }
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "role", "flow_pattern"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "room_count": { "type": "integer" },
+          "chest_count": { "type": "integer" },
+          "save_points": { "type": "integer" },
+          "flow_pattern": { "type": "string" },
+          "signature_gimmicks": { "type": "array", "items": { "type": "string" } },
+          "pacing_notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GameManifest",
+  "description": "Metadata manifest for an exported game design dissection package (decoupled from GameAnatomy-Studio).",
+  "type": "object",
+  "required": ["schema_version", "game_id", "title", "genre", "combat_paradigm", "modules"],
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^1\\." },
+    "game_id": { "type": "string", "pattern": "^[a-z0-9_\\-]+$" },
+    "title": { "type": "string" },
+    "original_title": { "type": "string" },
+    "developer": { "type": "string" },
+    "release_year": { "type": "integer" },
+    "genre": { "type": "string" },
+    "sub_genres": { "type": "array", "items": { "type": "string" } },
+    "visual_mode": {
+      "type": "string",
+      "enum": ["2d_sprite", "2.5d_hybrid", "3d_stylized", "3d_pbr_aaa"]
+    },
+    "combat_paradigm": {
+      "type": "string",
+      "enum": ["realtime_action", "turn_based_at", "hybrid_action_turn", "strategy_tactics"]
+    },
+    "estimated_playtime_hours": {
+      "type": "object",
+      "properties": {
+        "main_story": { "type": "number" },
+        "main_plus_sides": { "type": "number" },
+        "completionist": { "type": "number" }
+      }
+    },
+    "cover_image": { "type": "string" },
+    "summary": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "modules": {
+      "type": "object",
+      "description": "Completion status (complete | skeleton | planned) and relative JSON path for each of the 10 standard modules.",
+      "patternProperties": {
+        "^m[0-9]$": {
+          "type": "object",
+          "required": ["title", "status", "data_file"],
+          "properties": {
+            "title": { "type": "string" },
+            "status": { "type": "string", "enum": ["complete", "skeleton", "planned"] },
+            "data_file": { "type": "string" },
+            "highlight": { "type": "string" }
+          }
+        }
+      }
+    },
+    "vault_index_file": { "type": "string" }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M2_GameProgression",
+  "description": "Macro progression flow: towns, regions, NPC interactions, event triggers, unlocks, and next-step pacing.",
+  "type": "object",
+  "required": ["progression_summary", "milestones"],
+  "properties": {
+    "progression_summary": { "type": "string" },
+    "structure_type": { "type": "string" },
+    "milestones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["order", "stage_name", "location", "objective", "trigger_condition", "next_unlock"],
+        "properties": {
+          "order": { "type": "integer" },
+          "stage_name": { "type": "string" },
+          "estimated_minutes": { "type": "number" },
+          "location": { "type": "string" },
+          "key_npcs": { "type": "array", "items": { "type": "string" } },
+          "objective": { "type": "string" },
+          "trigger_condition": { "type": "string" },
+          "climax_encounter": { "type": "string" },
+          "next_unlock": { "type": "string" },
+          "town_refresh_note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M0_OverviewAndTakeaways",
+  "description": "High-level positioning, MDA experience funnel, and modern indie takeaways (Must-Adopt vs Era-Trap).",
+  "type": "object",
+  "required": ["core_pillar_summary", "mda_breakdown", "design_takeaways"],
+  "properties": {
+    "core_pillar_summary": { "type": "string" },
+    "target_audience": { "type": "string" },
+    "unique_selling_points": { "type": "array", "items": { "type": "string" } },
+    "mda_breakdown": {
+      "type": "object",
+      "required": ["mechanics", "dynamics", "aesthetics"],
+      "properties": {
+        "mechanics": { "type": "array", "items": { "type": "string" } },
+        "dynamics": { "type": "array", "items": { "type": "string" } },
+        "aesthetics": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "design_takeaways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "verdict", "category", "why_it_works", "modern_adaptation"],
+        "properties": {
+          "title": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["must_adopt", "adapt_carefully", "era_trap_avoid"] },
+          "category": { "type": "string" },
+          "why_it_works": { "type": "string" },
+          "modern_adaptation": { "type": "string" }
+        }
+      }
+    }
+  }
+}

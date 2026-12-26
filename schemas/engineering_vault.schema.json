@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EngineeringVaultIndex",
+  "description": "Hidden AI & Engineering Replication Vault index (kept strictly separate from Designer-facing layers).",
+  "type": "object",
+  "required": ["vault_version", "target_summary", "documents", "replication_blueprints"],
+  "properties": {
+    "vault_version": { "type": "string" },
+    "target_summary": { "type": "string" },
+    "rea_evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "category", "path"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "category": { "type": "string" },
+          "path": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "replication_blueprints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "system", "target_engines", "architecture_notes"],
+        "properties": {
+          "id": { "type": "string" },
+          "system": { "type": "string" },
+          "target_engines": { "type": "array", "items": { "type": "string" } },
+          "architecture_notes": { "type": "string" },
+          "reference_path": { "type": "string" }
+        }
+      }
+    }
+  }
+}

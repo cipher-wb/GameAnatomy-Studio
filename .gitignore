@@ -1,0 +1,36 @@
+# GameAnatomy-Studio — Never commit copyrighted game exports, binaries, or personal caches
+exports/
+games/
+media/
+_ai_engineering_vault/
+*.na
+*.ni
+*.exe
+*.dll
+*.pak
+*.uasset
+*.assets
+*.glb
+*.gltf
+*.dds
+*.ymo
+*.aia
+*.aso
+*.xso
+*.ogg
+*.wav
+*.mp4
+*.webm
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

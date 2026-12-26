@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M6_EconomyAndStats",
+  "description": "Playtime pacing, level/equipment curves, stat pressure points, and economy sources & sinks.",
+  "type": "object",
+  "required": ["pacing_overview", "formula_explanations", "progression_curve", "economy_loop"],
+  "properties": {
+    "pacing_overview": { "type": "string" },
+    "playtime_segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "target_level", "cumulative_hours", "tension_level"],
+        "properties": {
+          "stage": { "type": "string" },
+          "target_level": { "type": "string" },
+          "cumulative_hours": { "type": "number" },
+          "tension_level": { "type": "string" },
+          "key_upgrade": { "type": "string" }
+        }
+      }
+    },
+    "formula_explanations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "plain_formula", "designer_insight"],
+        "properties": {
+          "name": { "type": "string" },
+          "plain_formula": { "type": "string" },
+          "designer_insight": { "type": "string" }
+        }
+      }
+    },
+    "progression_curve": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "hp", "atk", "def"],
+        "properties": {
+          "level": { "type": "integer" },
+          "hp": { "type": "number" },
+          "atk": { "type": "number" },
+          "def": { "type": "number" },
+          "exp_to_next": { "type": "number" },
+          "milestone": { "type": "string" }
+        }
+      }
+    },
+    "economy_loop": {
+      "type": "object",
+      "required": ["currencies", "sources", "sinks", "anti_exploit_design"],
+      "properties": {
+        "currencies": { "type": "array", "items": { "type": "string" } },
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "sinks": { "type": "array", "items": { "type": "string" } },
+        "anti_exploit_design": { "type": "string" }
+      }
+    }
+  }
+}

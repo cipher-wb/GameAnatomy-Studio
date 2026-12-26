@@ -1,0 +1,176 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M1_NarrativeBible",
+  "description": "Cross-genre narrative bible scaling from 15-character ARPGs (Ys) to 150+ character ensemble JRPGs (Trails) and cinematic action adventures (God of War).",
+  "type": "object",
+  "required": ["core_theme", "factions", "characters", "relationships", "story_beats", "dialogue_index"],
+  "properties": {
+    "core_theme": {
+      "type": "object",
+      "required": ["logline", "central_theme", "emotional_core", "structure_model"],
+      "properties": {
+        "logline": { "type": "string" },
+        "central_theme": { "type": "string" },
+        "emotional_core": { "type": "string" },
+        "narrative_devices": { "type": "array", "items": { "type": "string" } },
+        "structure_model": {
+          "type": "string",
+          "enum": ["hero_journey", "five_act", "save_the_cat", "multi_chapter_rpg"]
+        },
+        "main_story_only_synopsis": { "type": "string" }
+      }
+    },
+    "story_phases": {
+      "type": "array",
+      "description": "Ordered macro story phases for relationship evolution slider (e.g., Early / Mid / Reveal / Climax).",
+      "items": {
+        "type": "object",
+        "required": ["id", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "factions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "color": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "faction_id", "role_tier", "personality_summary"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "aliases": { "type": "array", "items": { "type": "string" } },
+          "faction_id": { "type": "string" },
+          "role_tier": { "type": "string", "enum": ["protagonist", "major_ally", "antagonist", "key_npc", "townsperson"] },
+          "archetype": { "type": "string" },
+          "avatar_url": { "type": "string" },
+          "portrait_urls": { "type": "array", "items": { "type": "string" } },
+          "personality_tags": { "type": "array", "items": { "type": "string" } },
+          "personality_summary": { "type": "string" },
+          "motivation": { "type": "string" },
+          "character_arc": { "type": "string" },
+          "signature_quotes": { "type": "array", "items": { "type": "string" } },
+          "dialogue_count": { "type": "integer" },
+          "graph_hint": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "from_id", "to_id", "relation_type", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "from_id": { "type": "string" },
+          "to_id": { "type": "string" },
+          "relation_type": {
+            "type": "string",
+            "enum": ["family", "bond", "romance", "rivalry", "hostile", "mentor", "command", "secret", "ally"]
+          },
+          "label": { "type": "string" },
+          "bidirectional": { "type": "boolean" },
+          "note": { "type": "string" },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["phase_id", "label"],
+              "properties": {
+                "phase_id": { "type": "string" },
+                "label": { "type": "string" },
+                "relation_type": { "type": "string" },
+                "note": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "story_beats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "order", "chapter", "title", "beat_tag", "is_main", "summary", "emotion_score"],
+        "properties": {
+          "id": { "type": "string" },
+          "order": { "type": "integer" },
+          "chapter": { "type": "string" },
+          "phase_id": { "type": "string" },
+          "title": { "type": "string" },
+          "beat_tag": { "type": "string" },
+          "is_main": { "type": "boolean" },
+          "location": { "type": "string" },
+          "summary": { "type": "string" },
+          "emotional_intent": { "type": "string" },
+          "emotion_score": { "type": "number", "minimum": 0, "maximum": 100 },
+          "emotion_tone": { "type": "string" },
+          "bgm_cue": { "type": "string" },
+          "involved_character_ids": { "type": "array", "items": { "type": "string" } },
+          "reward_or_shift": { "type": "string" }
+        }
+      }
+    },
+    "side_quests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "available_chapter", "summary"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "available_chapter": { "type": "string" },
+          "missable_window": { "type": "string" },
+          "npc_ids": { "type": "array", "items": { "type": "string" } },
+          "summary": { "type": "string" },
+          "narrative_value": { "type": "string" },
+          "reward": { "type": "string" }
+        }
+      }
+    },
+    "dialogue_index": {
+      "type": "object",
+      "required": ["total_lines", "chunks"],
+      "properties": {
+        "total_lines": { "type": "integer" },
+        "main_lines": { "type": "integer" },
+        "town_chatter_lines": { "type": "integer" },
+        "chunks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "file", "line_count"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "category": { "type": "string" },
+              "file": { "type": "string" },
+              "line_count": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M7_SystemsAndUIUX",
+  "description": "Meta progression systems (gear, crafting, shops, difficulty, NG+) and HUD/UI information architecture.",
+  "type": "object",
+  "required": ["systems_overview", "meta_systems", "ui_ux_architecture"],
+  "properties": {
+    "systems_overview": { "type": "string" },
+    "meta_systems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "purpose", "core_rules", "progression_hook"],
+        "properties": {
+          "name": { "type": "string" },
+          "purpose": { "type": "string" },
+          "core_rules": { "type": "string" },
+          "progression_hook": { "type": "string" }
+        }
+      }
+    },
+    "ui_ux_architecture": {
+      "type": "object",
+      "required": ["hud_hierarchy", "feedback_juice", "menu_flow_notes"],
+      "properties": {
+        "hud_hierarchy": { "type": "array", "items": { "type": "string" } },
+        "feedback_juice": { "type": "array", "items": { "type": "string" } },
+        "menu_flow_notes": { "type": "string" }
+      }
+    }
+  }
+}

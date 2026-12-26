@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M4_CoreLoopAnd3C",
+  "description": "Micro/Meso/Macro core loops and Character / Controls / Camera game-feel pillars.",
+  "type": "object",
+  "required": ["core_loops", "three_c", "feel_secrets"],
+  "properties": {
+    "core_loops": {
+      "type": "object",
+      "required": ["micro", "meso", "macro"],
+      "properties": {
+        "micro": { "type": "string" },
+        "meso": { "type": "string" },
+        "macro": { "type": "string" }
+      }
+    },
+    "three_c": {
+      "type": "object",
+      "required": ["character", "controls", "camera"],
+      "properties": {
+        "character": { "type": "array", "items": { "type": "object", "required": ["aspect", "design_rule", "player_feel"], "properties": { "aspect": { "type": "string" }, "design_rule": { "type": "string" }, "player_feel": { "type": "string" } } } },
+        "controls": { "type": "array", "items": { "type": "object", "required": ["aspect", "design_rule", "player_feel"], "properties": { "aspect": { "type": "string" }, "design_rule": { "type": "string" }, "player_feel": { "type": "string" } } } },
+        "camera": { "type": "array", "items": { "type": "object", "required": ["aspect", "design_rule", "player_feel"], "properties": { "aspect": { "type": "string" }, "design_rule": { "type": "string" }, "player_feel": { "type": "string" } } } }
+      }
+    },
+    "feel_secrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "mechanism", "why_it_feels_good"],
+        "properties": {
+          "name": { "type": "string" },
+          "mechanism": { "type": "string" },
+          "why_it_feels_good": { "type": "string" },
+          "vault_ref": { "type": "string" }
+        }
+      }
+    }
+  }
+}

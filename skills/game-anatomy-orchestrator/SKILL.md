@@ -1,0 +1,62 @@
+---
+name: game-anatomy-orchestrator
+description: >-
+  Designer-first, cross-genre game dissection orchestrator powered by GameAnatomy-Studio
+  and bridged with REA (reverse-engineer-anything). Produces a zero-code 10-module
+  interactive offline Game Design Workbench (narrative bible with avatar relationship graph,
+  dual-axis story/emotion curve, full dialogue, combat & skill encyclopedia, interactive
+  3D glTF & 2D sprite animation inspector, progression, level flow, economy, UI/UX, audio,
+  and modern takeaways) plus a zero-code Markdown book while isolating all code/binary/REA
+  artifacts inside a hidden _ai_engineering_vault/. Use whenever a game designer asks to
+  dissect, reverse-engineer, or study any PC/console/mobile game (Ys, Trails, God of War,
+  Unity, Unreal, Godot, native). 触发词：策划拆解游戏、解剖这款游戏、做游戏设计拆解工作台、
+  剧情人物关系拆解、分析轨迹/战神/伊苏、/game-anatomy-orchestrator。
+---
+
+# 游戏策划全栈解剖总控（GameAnatomy Orchestrator）
+
+本技能把底层逆向工具（**REA** + **`game-mechanics-deep-re`**）转化为**纯策划向、强可视化、跨品类可复用的 10 模块工作台**，适用于动作 RPG、长篇群像 JRPG（轨迹类）与 3A 动作冒险（战神类）。
+
+## 三大不可违背红线
+
+1. **三层物理剥离**：REA 独立安装；框架仓（`GameAnatomy-Studio`）**零版权素材/零个人路径**；每款游戏导出包落在独立外部目录（`exports/<game_id>/`）。
+2. **策划净土红线（零代码泄漏）**：`designer_data/`、Web 工作台默认视图与 `markdown_book/` 中**严禁出现**十六进制内存地址、寄存器、偏移量、函数名或源码；时间用「秒 + 帧（如 `0.45s / 27帧`）」，公式用通俗中文语义表达。
+3. **隐藏复刻仓完备性**：所有 REA Evidence、反编译摘要、底层数值表与 Unity/Unreal 战斗复刻架构**全量沉淀至 `_ai_engineering_vault/`**，默认隐身、按需透视，确保 AI 随时可直接复刻手感与战斗系统。
+
+---
+
+## 四阶段标准执行流水线
+
+```text
+Stage A  外部导出初始化 & REA 底层取证   --> 调用 reverse-engineer-anything + 引擎适配器只读解包
+Stage B  后台工程仓沉淀（_ai_engineering_vault） --> 调用 game-mechanics-deep-re 写实代码/公式/复刻蓝图
+Stage C  10 大策划模块并行转译 + 资产导出 --> 填满 M0..M9 JSON + 导出 3D .glb / 2D 序列帧 / 立绘 / 台词分片
+Stage D  零代码红线校验 & 工作台交付      --> validate_export.py + render_markdown_book.py + 启动本地工作台验收
+```
+
+1. **初始化外部游戏包**：运行框架的 `exporters/create_game_export.py --out <export_dir> --id <game_id> --title "<游戏名>" --paradigm <paradigm>` 生成目录骨架与一键启动脚本。
+2. **接入 REA 与引擎适配器**：按 [references/rea-bridge-protocol.md](references/rea-bridge-protocol.md) 识别引擎（Native / Unity / Unreal / Godot），通过 REA 获取底层证据，并将所有代码/公式/复刻方案写入 `<export_dir>/_ai_engineering_vault/`。
+3. **提取视觉与动作资产（M8 强制项 · 零盲猜铁律）**：按 [references/asset-pipeline-guide.md](references/asset-pipeline-guide.md) 转换全量立绘差分/道具/UI/地形/特效至 `media/`；3D 角色、Boss 与标志性场景地形统一转标准 **`.glb`**，2D 角色剥离为 **PNG 序列帧（首选正面朝向）**。**严禁凭数字编号盲猜动作名或朝向**——必须对照动作脚本/状态机绑定并视觉抽检关键帧，主角置顶且禁止截断招式。
+4. **并行填充 10 大纯策划模块**：严格遵循 [references/10-modules-contract.md](references/10-modules-contract.md) 与 [references/narrative-bible-guide.md](references/narrative-bible-guide.md) 产出 `designer_data/m0..m9.json` 与 `dialogue_chunks/*.json`。
+5. **自动质检与双形态交付**：运行 `exporters/validate_export.py <export_dir>`（必须 0 Schema 报错且 **0 处代码/地址泄漏**），再运行 `exporters/render_markdown_book.py <export_dir>` 生成纯策划 Markdown 全书，最后启动 `workbench/server/serve.py` 验证浏览器渲染无报错。
+
+## 黄金 1-Shot 启动模板
+
+```powershell
+# 1) 初始化独立外部导出目录（不污染框架仓）
+python "<FRAMEWORK>/exporters/create_game_export.py" --out "<EXPORTS>/trails_fc" --id trails_fc --title "英雄传说：空之轨迹FC" --paradigm turn_based_at
+
+# 2) 完成数据与资产填充后执行 Schema + 零代码红线校验 + Markdown 全书生成
+python "<FRAMEWORK>/exporters/validate_export.py" "<EXPORTS>/trails_fc"
+python "<FRAMEWORK>/exporters/render_markdown_book.py" "<EXPORTS>/trails_fc"
+
+# 3) 启动多游戏离线策划工作台
+python "<FRAMEWORK>/workbench/server/serve.py" --library "<EXPORTS>" --open
+```
+
+## 渐进式参考附件（按需查阅）
+
+- 10 大策划模块契约与跨品类口径（伊苏/轨迹/战神）：[references/10-modules-contract.md](references/10-modules-contract.md)
+- REA 外部逆向衔接与 `_ai_engineering_vault/` 沉淀协议：[references/rea-bridge-protocol.md](references/rea-bridge-protocol.md)
+- M1 剧情圣经（剧作节拍/情绪曲线/百人头像关系网/台词分片）规范：[references/narrative-bible-guide.md](references/narrative-bible-guide.md)
+- M8 美术与 3D `.glb` / 2D 序列帧动作提取与录屏挂载规范：[references/asset-pipeline-guide.md](references/asset-pipeline-guide.md)

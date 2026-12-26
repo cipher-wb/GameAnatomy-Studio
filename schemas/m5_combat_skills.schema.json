@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "M5_CombatAndSkills",
+  "description": "Cross-genre combat & skill encyclopedia supporting Realtime Action (Ys/God of War), Turn-Based AT (Trails), and Hybrid paradigms.",
+  "type": "object",
+  "required": ["combat_paradigm", "combat_philosophy", "combatants"],
+  "properties": {
+    "combat_paradigm": {
+      "type": "string",
+      "enum": ["realtime_action", "turn_based_at", "hybrid_action_turn", "strategy_tactics"]
+    },
+    "combat_philosophy": { "type": "string" },
+    "global_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "explanation", "design_purpose"],
+        "properties": {
+          "rule": { "type": "string" },
+          "explanation": { "type": "string" },
+          "design_purpose": { "type": "string" }
+        }
+      }
+    },
+    "element_or_weakness_matrix": {
+      "type": "object",
+      "properties": {
+        "axes": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "combatants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "category", "role_design_intent", "skills"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "subtitle": { "type": "string" },
+          "category": { "type": "string", "enum": ["playable_hero", "party_member", "boss", "elite_enemy", "regular_enemy"] },
+          "chapter_or_location": { "type": "string" },
+          "avatar_url": { "type": "string" },
+          "linked_3d_id": { "type": "string" },
+          "linked_2d_id": { "type": "string" },
+          "role_design_intent": { "type": "string" },
+          "stats_summary": { "type": "string" },
+          "weaknesses_and_resistances": { "type": "string" },
+          "ai_behavior_summary": { "type": "string" },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["phase_name", "trigger", "behavior_shift"],
+              "properties": {
+                "phase_name": { "type": "string" },
+                "trigger": { "type": "string" },
+                "behavior_shift": { "type": "string" },
+                "counterplay": { "type": "string" }
+              }
+            }
+          },
+          "difficulty_scaling": { "type": "string" },
+          "counterplay_summary": { "type": "string" },
+          "vault_ref": { "type": "string" },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "skill_type", "design_intent", "logic_summary"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "skill_type": { "type": "string" },
+                "element_or_tag": { "type": "string" },
+                "unlock_condition": { "type": "string" },
+                "design_intent": { "type": "string" },
+                "logic_summary": { "type": "string" },
+                "counterplay": { "type": "string" },
+                "metrics": {
+                  "type": "object",
+                  "description": "Genre-adaptive designer metrics (Action: startup/active/recovery sec & frames, range, damage_tier; Turn-based: cost, delay, aoe, break).",
+                  "properties": {
+                    "startup_frames": { "type": "number" },
+                    "active_frames": { "type": "number" },
+                    "recovery_frames": { "type": "number" },
+                    "total_frames": { "type": "number" },
+                    "fps": { "type": "number" },
+                    "range_or_shape": { "type": "string" },
+                    "damage_rating": { "type": "string" },
+                    "resource_cost": { "type": "string" },
+                    "at_delay": { "type": "string" },
+                    "cooldown": { "type": "string" },
+                    "special_properties": { "type": "array", "items": { "type": "string" } }
+                  }
+                },
+                "timeline_segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["label", "phase", "start_f", "end_f"],
+                    "properties": {
+                      "label": { "type": "string" },
+                      "phase": { "type": "string", "enum": ["startup", "telegraph", "active", "recovery", "invincible", "cancel"] },
+                      "start_f": { "type": "number" },
+                      "end_f": { "type": "number" }
+                    }
+                  }
+                },
+                "video_clip_url": { "type": "string" },
+                "linked_animation_name": { "type": "string" },
+                "vault_ref": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

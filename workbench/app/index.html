@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GameAnatomy Studio · 游戏策划全栈解剖工作台</title>
+  <link rel="stylesheet" href="./styles/workbench.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/controls/OrbitControls": "./vendor/three/controls/OrbitControls.js",
+        "three/loaders/GLTFLoader": "./vendor/three/loaders/GLTFLoader.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">GA</div>
+        <div>
+          <div class="brand-title">GameAnatomy</div>
+          <div class="brand-sub">游戏策划全栈解剖工作台</div>
+        </div>
+      </div>
+
+      <div class="game-switcher-box">
+        <label for="game-select">当前解剖游戏</label>
+        <select id="game-select"></select>
+        <div id="game-meta-badges" class="meta-badges"></div>
+      </div>
+
+      <nav id="module-nav" class="module-nav" aria-label="10 大策划模块"></nav>
+
+      <div class="sidebar-footer">
+        <div class="purity-pill" title="策划展示层默认完全隐藏代码、地址与二进制术语">
+          <span class="dot"></span> 策划净土视图（零代码）
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="active-module-title">正在加载工作台...</h1>
+          <span id="active-module-status" class="status-chip"></span>
+        </div>
+        <div class="topbar-right">
+          <button id="btn-theme" class="btn-ghost" title="切换浅色/深色主题">切换主题</button>
+          <button id="btn-vault-toggle" class="btn-vault" title="默认隐藏：仅当需要查看底层架构、公式或 AI 复刻仓时按需开启">
+            工程与 AI 复刻透视：关闭
+          </button>
+        </div>
+      </header>
+
+      <main id="module-root" class="module-root">
+        <div class="loading-state">正在读取游戏设计数据包...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Hidden On-Demand Engineering & AI Replication Vault Drawer -->
+  <div id="vault-drawer" class="vault-drawer hidden" aria-hidden="true">
+    <div class="vault-backdrop" id="vault-backdrop"></div>
+    <section class="vault-panel">
+      <header class="vault-header">
+        <div>
+          <h2>隐藏工程与 AI 复刻仓（按需透视）</h2>
+          <p class="muted">此面板内容存储在独立的 <code>_ai_engineering_vault/</code> 目录中，仅供程序复刻或 AI 生成引擎原型时参考，与策划展示层完全物理隔离。</p>
+        </div>
+        <button id="btn-vault-close" class="btn-ghost">关闭透视</button>
+      </header>
+      <div id="vault-body" class="vault-body"></div>
+    </section>
+  </div>
+
+  <!-- Global Image / Lightbox Modal -->
+  <div id="lightbox" class="lightbox hidden">
+    <div class="lightbox-backdrop" id="lightbox-close"></div>
+    <div class="lightbox-content">
+      <img id="lightbox-img" alt="预览图" />
+      <div id="lightbox-caption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
