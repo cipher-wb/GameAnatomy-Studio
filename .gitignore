@@ -9,6 +9,11 @@ _ai_engineering_vault/
 *.dll
 *.pak
 *.uasset
+*.uexp
+*.ubulk
+*.usmap
+*.uemodel
+*.ueanim
 *.assets
 *.glb
 *.gltf

@@ -94,9 +94,10 @@ export async function renderM8ArtStudio(root, data, ctx) {
       return;
     }
     const filtered = unifiedRoster.filter(item => {
-      if (catFilter === 'terrain' && !['terrain', 'architecture'].includes(item.category)) return false;
+      if (catFilter === 'protagonist' && !['protagonist', 'character'].includes(item.category)) return false;
+      else if (catFilter === 'terrain' && !['terrain', 'architecture'].includes(item.category)) return false;
       else if (catFilter === 'vfx' && !['vfx', 'prop'].includes(item.category)) return false;
-      else if (!['all', 'terrain', 'vfx'].includes(catFilter) && item.category !== catFilter) return false;
+      else if (!['all', 'protagonist', 'terrain', 'vfx'].includes(catFilter) && item.category !== catFilter) return false;
       if (rosterQuery.trim()) {
         const q = rosterQuery.trim().toLowerCase();
         const blob = `${item.name} ${item.notes || ''} ${(item.animations || []).map(a => a.name).join(' ')}`.toLowerCase();
@@ -507,11 +508,35 @@ export async function renderM8ArtStudio(root, data, ctx) {
         clips = gltf.animations || [];
         if (clips.length) {
           mixer = new THREE.AnimationMixer(activeRoot);
-          clipSel.innerHTML = clips.map((cl, i) => `<option value="${i}">${escapeHtml(cl.name || `动作 ${i + 1}`)} (${cl.duration.toFixed(2)}s)</option>`).join('');
+          const metaByClip = new Map();
+          for (const a of (item.animations || [])) {
+            if (a.clip_name) metaByClip.set(a.clip_name, a);
+            if (a.name) metaByClip.set(a.name, a);
+          }
+          // Order clips to match curated item.animations order when present
+          const orderIdx = new Map((item.animations || []).map((a, idx) => [a.clip_name || a.name, idx]));
+          clips.sort((a, b) => (orderIdx.get(a.name) ?? 9999) - (orderIdx.get(b.name) ?? 9999));
+
+          const displayLabels = clips.map((cl, i) => {
+            const meta = metaByClip.get(cl.name);
+            return meta?.name || cl.name || `动作 ${i + 1}`;
+          });
+          let startIdx = 0;
+          if (initialAnimHint) {
+            const hint = initialAnimHint.toLowerCase();
+            const hit = clips.findIndex((cl, i) =>
+              displayLabels[i].toLowerCase().includes(hint) || (cl.name || '').toLowerCase().includes(hint)
+            );
+            if (hit >= 0) startIdx = hit;
+            initialAnimHint = null;
+          }
+          clipSel.innerHTML = clips.map((cl, i) =>
+            `<option value="${i}" ${i === startIdx ? 'selected' : ''}>${escapeHtml(displayLabels[i])} (${cl.duration.toFixed(2)}s)</option>`
+          ).join('');
           clipSel.disabled = false;
           playing = true;
           playBtn.textContent = '暂停';
-          playClipIndex(0);
+          playClipIndex(startIdx);
           statusLbl.textContent = `已加载 · ${clips.length} 条骨骼动作轨道`;
         } else {
           clipSel.innerHTML = '<option>静态 3D 场景 / 构件（支持 360° 自由漫游）</option>';
