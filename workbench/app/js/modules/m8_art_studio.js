@@ -62,14 +62,34 @@ export async function renderM8ArtStudio(root, data, ctx) {
   }
   ctx.setCleanup(clearLocal);
 
+  const genericVfxUrl = `./vfx_studio.html?game=${encodeURIComponent(ctx.gameId || '')}`;
   root.innerHTML = `
-    <div class="section-tabs" id="m8-tabs">
+    <div class="section-tabs" id="m8-tabs" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
       <button class="tab-btn ${activeTab === 'studio' ? 'active' : ''}" data-tab="studio">全角色与动作工作台（2D/3D 统一 · ${unifiedRoster.length} 组）</button>
       <button class="tab-btn ${activeTab === 'gallery' ? 'active' : ''}" data-tab="gallery">全美术资产画廊（立绘差分/道具/UI/插画/特效）</button>
       <button class="tab-btn ${activeTab === 'direction' ? 'active' : ''}" data-tab="direction">画风色板、特效技法与技术架构</button>
+      <a id="m8-vfx-studio-link" href="${escapeHtml(genericVfxUrl)}" target="_blank" rel="noopener" class="tab-btn" style="display:none;margin-left:auto;background:var(--accent);color:#111;font-weight:800;text-decoration:none;border-color:var(--accent);">打开 3D 实时特效与刀光预制体预览台 ↗</a>
     </div>
     <div id="m8-stage"></div>
   `;
+
+  // Auto-detect standard vfx_prefabs/vfx_studio_catalog.json (uses built-in universal /vfx_studio.html) or per-game custom vfx_studio.html
+  fetch(assetUrl('vfx_prefabs/vfx_studio_catalog.json'), { method: 'HEAD' })
+    .then(r => {
+      const lk = root.querySelector('#m8-vfx-studio-link');
+      if (r.ok && lk) {
+        lk.href = genericVfxUrl;
+        lk.style.display = 'inline-flex';
+      } else {
+        return fetch(assetUrl('vfx_studio.html'), { method: 'HEAD' }).then(r2 => {
+          if (r2.ok && lk) {
+            lk.href = assetUrl('vfx_studio.html');
+            lk.style.display = 'inline-flex';
+          }
+        });
+      }
+    })
+    .catch(() => {});
 
   const stage = root.querySelector('#m8-stage');
   root.querySelectorAll('#m8-tabs .tab-btn').forEach(btn => {
@@ -418,7 +438,8 @@ export async function renderM8ArtStudio(root, data, ctx) {
 
         <div class="player-bar">
           <label style="font-size:12px;color:var(--text-muted);font-weight:700;">动作轨道：</label>
-          <select id="three-clip-sel" class="select-sm" style="min-width:200px;"></select>
+          <input id="three-clip-filter" type="text" class="input-text" style="width:130px;min-width:110px;padding:4px 8px;font-size:12px;display:none;" placeholder="搜动作(如跑步/闪避)..." />
+          <select id="three-clip-sel" class="select-sm" style="min-width:220px;max-width:340px;"></select>
           <button id="three-play" class="btn-primary">暂停</button>
           <button id="three-prev">◀ 逐帧</button>
           <button id="three-next">逐帧 ▶</button>
@@ -463,6 +484,7 @@ export async function renderM8ArtStudio(root, data, ctx) {
     const clock = new THREE.Clock();
 
     const clipSel = host.querySelector('#three-clip-sel');
+    const clipFilter = host.querySelector('#three-clip-filter');
     const playBtn = host.querySelector('#three-play');
     const scrub = host.querySelector('#three-scrub');
     const timeLbl = host.querySelector('#three-time');
@@ -530,9 +552,26 @@ export async function renderM8ArtStudio(root, data, ctx) {
             if (hit >= 0) startIdx = hit;
             initialAnimHint = null;
           }
-          clipSel.innerHTML = clips.map((cl, i) =>
-            `<option value="${i}" ${i === startIdx ? 'selected' : ''}>${escapeHtml(displayLabels[i])} (${cl.duration.toFixed(2)}s)</option>`
-          ).join('');
+          const renderClipOptions = (q = '') => {
+            const ql = q.trim().toLowerCase();
+            const curVal = clipSel.value ? Number(clipSel.value) : startIdx;
+            const opts = [];
+            clips.forEach((cl, i) => {
+              const lbl = displayLabels[i];
+              if (!ql || lbl.toLowerCase().includes(ql) || (cl.name || '').toLowerCase().includes(ql)) {
+                opts.push(`<option value="${i}" ${i === curVal ? 'selected' : ''}>${escapeHtml(lbl)} (${cl.duration.toFixed(2)}s)</option>`);
+              }
+            });
+            clipSel.innerHTML = opts.length ? opts.join('') : '<option value="">无匹配动作</option>';
+          };
+          renderClipOptions('');
+          if (clips.length > 10 && clipFilter) {
+            clipFilter.style.display = 'inline-block';
+            clipFilter.addEventListener('input', () => {
+              renderClipOptions(clipFilter.value);
+              if (clipSel.value !== '') playClipIndex(Number(clipSel.value));
+            });
+          }
           clipSel.disabled = false;
           playing = true;
           playBtn.textContent = '暂停';

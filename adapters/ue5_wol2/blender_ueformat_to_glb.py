@@ -29,6 +29,22 @@ def _get_action_fcurves(act: bpy.types.Action):
     return []
 
 
+BASE_FPS = 60.0
+
+
+def _rescale_action_to_base_fps(act: bpy.types.Action, src_fps: float, base_fps: float = BASE_FPS) -> None:
+    """Normalize .ueanim keyframe timeline to BASE_FPS so 30fps and 60fps clips play at exact 1:1 speed."""
+    if src_fps <= 1.0 or abs(src_fps - base_fps) < 0.8:
+        return
+    factor = base_fps / src_fps
+    for fc in _get_action_fcurves(act):
+        for kp in fc.keyframe_points:
+            kp.co.x *= factor
+            kp.handle_left.x *= factor
+            kp.handle_right.x *= factor
+        fc.update()
+
+
 def _stitch_actions(sub_actions: list[bpy.types.Action], stitched_name: str) -> bpy.types.Action | None:
     """Concatenate sequential UE5 P1/P2/P3 sub-actions into a single seamless Action."""
     valid = [a for a in sub_actions if a is not None]
@@ -146,7 +162,8 @@ def process_job(job: dict[str, Any], out_dir: Path, qa_dir: Path | None) -> dict
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    sc.render.fps = 30
+    sc.render.fps = int(BASE_FPS)
+    sc.render.fps_base = 1.0
 
     m_opts = UEModelOptions(scale_factor=0.01)
     UEFormatImport(m_opts).import_file(uemodel)
@@ -189,9 +206,13 @@ def process_job(job: dict[str, Any], out_dir: Path, qa_dir: Path | None) -> dict
             try:
                 arm.animation_data.action = None
                 a_opts = UEAnimOptions(scale_factor=0.01)
-                UEFormatImport(a_opts).import_file(af)
-                act = arm.animation_data.action
+                act_obj, dto = UEFormatImport(a_opts).import_file_with_dto(af)
+                act = arm.animation_data.action or act_obj
                 if act is not None:
+                    src_fps = float(getattr(getattr(dto, "metadata", None), "frames_per_second", BASE_FPS) or BASE_FPS)
+                    if src_fps < 5.0 or src_fps > 240.0:
+                        src_fps = BASE_FPS
+                    _rescale_action_to_base_fps(act, src_fps, BASE_FPS)
                     sub_actions.append(act)
             except Exception as e:
                 print(f"    [WARN] Failed anim {af.name}: {e}", flush=True)
@@ -205,7 +226,7 @@ def process_job(job: dict[str, Any], out_dir: Path, qa_dir: Path | None) -> dict
 
         f0, f1 = float(stitched.frame_range[0]), float(stitched.frame_range[1])
         fcnt = max(2, int(round(f1 - f0)))
-        dur = round(fcnt / 30.0, 2)
+        dur = round(fcnt / BASE_FPS, 2)
 
         trk = arm.animation_data.nla_tracks.new()
         trk.name = clip_id

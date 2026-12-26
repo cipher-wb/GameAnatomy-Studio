@@ -20,12 +20,15 @@
 - **M5 · 技能与战斗设计百科**：自适应即时动作 / 回合 AT / 混合指令三范式，含多角色/Boss 全技能名、设计意图、秒/帧节奏、可播帧时间轴、实机录屏拖放位与一键跳转 M8 播放真实动作
 - **M6 · 数值与经济节奏**：全流程推进时长压迫表、交互式 Lv1–60 多曲线成长图、通俗数值机制拆解、经济双轨投放回收与防逃课设计
 - **M7 · 外围系统与 UI/UX 信息架构**：外围养成闭环全解 + 战斗 HUD 屏幕布局蓝图 SVG + 视听微反馈（Juice）
-- **M8 · 美术风格与统一 2D/3D 动作工作台**：画风色板/技法/架构总结 + 全资产画廊 + **主角置顶的 2D/3D 统一动作播放器**（2D 招式+方向罗盘逐帧审查 / Three.js 离线 3D `.glb` 骨骼动画与中文招式轨切换 / M5 技能一键跳播对应 3D 招式）
+- **M8 · 美术风格与统一 2D/3D 动作与特效工作台**：画风色板/技法/架构总结 + 全资产画廊 + **主角置顶的 2D/3D 统一动作播放器**（2D 招式+方向罗盘逐帧审查 / Three.js 离线 3D `.glb` 60fps 校准骨骼动画、动作轨道实时关键词检索与 M5 技能一键跳播）+ **框架原生 3D 实时特效预制体与刀光 Shader 预览台（`vfx_studio.html`）**（自动识别导出包 `vfx_prefabs/vfx_studio_catalog.json`，以自定义 GLSL 着色器实时渲染 3D 刀光弧面、动态挥砍丝带、Flipbook 序列帧、材质参数与 UE5/Unity 引擎复用指南）
 - **M9 · 音频声景与情绪同步**：原声 BGM 情绪切点表（支持 HTTP 206 流式试听与无缝循环点标注、一键跳转 M1 剧情幕）+ 多层 SFX 战斗预警架构
 
-## 内置引擎适配脚手架（`adapters/`）
+## 内置通用工具与引擎适配脚手架（`adapters/`）
 
-- **`adapters/ue5_wol2/`**：可复用 Unreal Engine 5.4 策划解剖适配器（支持 `CUE4Parse + ACL + Blender UEFormat` 骨骼蒙皮与多段 P1/P2/P3 招式无缝拼接为多动作 `.glb`、多材质贴图合成与 10 模块零代码组装，零版权资产与零个人路径）
+- **`adapters/common/blender_ueformat_pro.py`**：通用 UEFormat (`.uemodel` + `.ueanim`) → Web `.glb` 专业级无头转换器——内置 **真实 FPS 元数据读取与 60fps 时间轴归一化**（根治 60fps 动画慢放 2 倍问题）、多部件模块化披挂辅骨权重自动重映射、Root Motion XY 钳制、UV/材质保留安全减面、3D 特效透明发光网格导出模式与包围盒自动居中 QA 渲染
+- **`adapters/common/glb_fps_audit.py`**：零依赖二进制 `.glb` 动画轨道真实播放时长审计脚本，防止帧率畸变回退
+- **`adapters/unreal_template/extract_ue5_vfx_prefabs.py`**：通用 UE5 Niagara 特效预制体递归提取器——自动穿透 `NiagaraSystem (NG_/NS_) → MaterialInstance (MI_) → 3D 特效网格 (SM_) + 贴图/序列帧 (T_)`，为每套特效打包自包含可复用目录（含 UE5/Unity 复刻手册）并生成 `vfx_studio_catalog.json` 直接点亮工作台内置 3D 实时特效预览台
+- **`adapters/ue5_wol2/`**：可复用 Unreal Engine 5.4 策划解剖适配器（已同步升级 60fps 真实帧率校准，支持 `CUE4Parse + ACL + Blender UEFormat` 骨骼蒙皮与多段 P1/P2/P3 招式无缝拼接、多材质贴图合成与 10 模块零代码组装，零版权资产与零个人路径）
 
 ## 版权与开源声明
 

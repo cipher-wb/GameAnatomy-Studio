@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GameAnatomy Studio · 3D 实时特效预制体与刀光 Shader 预览台</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/controls/OrbitControls": "./vendor/three/controls/OrbitControls.js",
+        "three/loaders/GLTFLoader": "./vendor/three/loaders/GLTFLoader.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --soft: #192030;
+      --border: #263147;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+      --blue: #38bdf8;
+      --green: #34d399;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr) 390px;
+      grid-template-rows: 54px minmax(0, 1fr);
+      height: 100vh;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px;
+      background: linear-gradient(90deg, #101521, #171d2c);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-tag {
+      background: var(--accent); color: #111; font-weight: 800;
+      padding: 3px 8px; border-radius: 6px; font-size: 12px;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+    .top-actions { display: flex; gap: 8px; align-items: center; }
+    button, select, input[type="text"] {
+      background: var(--soft); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 5px 10px; font-size: 12px; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.active, button.primary {
+      background: var(--accent); color: #111; border-color: var(--accent); font-weight: 700;
+    }
+    .sidebar {
+      background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .side-head { padding: 10px; border-bottom: 1px solid var(--border); }
+    .side-head input { width: 100%; margin-bottom: 8px; cursor: text; }
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cat-pills button { padding: 3px 7px; font-size: 11px; }
+    .prefab-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .prefab-item {
+      text-align: left; padding: 9px 10px; border-radius: 8px;
+      background: var(--soft); border: 1px solid transparent; transition: 0.15s;
+    }
+    .prefab-item:hover { border-color: var(--border); }
+    .prefab-item.active { border-color: var(--accent); background: var(--accent-soft); }
+    .prefab-title { font-weight: 700; font-size: 12.5px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .color-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+    .prefab-meta { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      display: inline-block; padding: 1px 6px; border-radius: 99px; font-size: 10.5px;
+      background: rgba(56, 189, 248, 0.14); color: var(--blue); border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .badge.gold { background: var(--accent-soft); color: var(--accent); border-color: rgba(245,158,11,0.35); }
+    .badge.green { background: rgba(52, 211, 153, 0.14); color: var(--green); border-color: rgba(52,211,153,0.3); }
+
+    .viewport-col {
+      display: flex; flex-direction: column; position: relative; overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #161d2e 0%, #090c12 75%);
+    }
+    #vp-host { flex: 1; position: relative; min-height: 0; }
+    .vp-hud-top {
+      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 5;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    }
+    .hud-box {
+      pointer-events: auto; background: rgba(11, 14, 20, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px;
+    }
+    .vp-controls {
+      padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    .ctrl-group { display: flex; align-items: center; gap: 6px; }
+    .ctrl-group label { font-size: 11.5px; color: var(--muted); }
+    input[type="range"] { accent-color: var(--accent); }
+
+    .inspector {
+      background: var(--panel); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .ins-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      padding: 8px; border-bottom: 1px solid var(--border);
+    }
+    .ins-body { flex: 1; overflow-y: auto; padding: 12px; }
+    .sec-card {
+      background: var(--soft); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-bottom: 10px;
+    }
+    .sec-card h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--accent); }
+    .kv-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,0.06); font-size: 11.5px; }
+    .kv-row:last-child { border-bottom: none; }
+    .kv-k { color: var(--muted); flex-shrink: 0; }
+    .kv-v { text-align: right; word-break: break-all; font-family: Consolas, monospace; font-size: 11px; }
+    .tex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .tex-card {
+      background: #090c12; border: 1px solid var(--border); border-radius: 6px; padding: 5px;
+      text-align: center; cursor: pointer;
+    }
+    .tex-card:hover { border-color: var(--accent); }
+    .tex-card img { width: 100%; aspect-ratio: 1; object-fit: contain; background: repeating-conic-gradient(#1a2130 0% 25%, #111622 0% 50%) 50% / 12px 12px; border-radius: 4px; }
+    .tex-card .tname { font-size: 10px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .grad-bar { height: 14px; border-radius: 4px; border: 1px solid var(--border); margin-top: 4px; }
+    .code-box {
+      background: #080b10; border: 1px solid var(--border); border-radius: 6px; padding: 8px;
+      font-family: Consolas, monospace; font-size: 11px; color: #cbd5e1; white-space: pre-wrap; word-break: break-all;
+    }
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 99;
+      display: none; place-items: center; padding: 24px;
+    }
+    .modal.open { display: grid; }
+    .modal img { max-width: 82vw; max-height: 78vh; border-radius: 8px; border: 1px solid var(--border); background: #0c1018; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header>
+      <div class="brand">
+        <span class="brand-tag">VFX STUDIO</span>
+        <h1 id="page-title">GameAnatomy · 3D 实时特效预制体与刀光 Shader 预览台</h1>
+        <small id="stat-line">正在加载特效预制体清单...</small>
+      </div>
+      <div class="top-actions">
+        <button onclick="window.location.href='/'">← 返回主工作台</button>
+        <button id="btn-wire">线框模式</button>
+        <button id="btn-reset-cam">重置镜头</button>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <div class="side-head">
+        <input type="text" id="q-search" placeholder="搜索特效、刀光、技能或网格..." />
+        <div class="cat-pills" id="cat-pills"></div>
+      </div>
+      <div class="prefab-list" id="prefab-list"></div>
+    </aside>
+
+    <main class="viewport-col">
+      <div id="vp-host">
+        <div class="vp-hud-top">
+          <div class="hud-box" style="max-width:65%;">
+            <div style="font-weight:800;font-size:14px;" id="hud-title">加载中...</div>
+            <div style="color:var(--muted);font-size:11.5px;margin-top:3px;" id="hud-desc"></div>
+          </div>
+          <div class="hud-box" style="font-size:11px;color:var(--muted);">
+            左键旋转 · 右键平移 · 滚轮缩放<br/>
+            <span id="hud-shader-info" style="color:var(--blue);">GLSL 实时流光着色器运行中</span>
+          </div>
+        </div>
+      </div>
+      <div class="vp-controls">
+        <button id="btn-play" class="primary">暂停</button>
+        <button id="btn-replay">重播爆发</button>
+        <div class="ctrl-group">
+          <label>倍速</label>
+          <select id="sel-speed">
+            <option value="0.25">0.25× 慢放审帧</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1.0× 原速</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2.0×</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>HDR 辉光</label>
+          <input type="range" id="rng-glow" min="0.5" max="4.0" step="0.1" value="2.0" style="width:90px;" />
+        </div>
+        <div class="ctrl-group">
+          <label><input type="checkbox" id="chk-mesh" checked /> 3D特效网格</label>
+          <label><input type="checkbox" id="chk-ribbon" checked /> 动态刀光丝带</label>
+          <label><input type="checkbox" id="chk-particles" checked /> 粒子/法阵/序列帧</label>
+        </div>
+      </div>
+    </main>
+
+    <aside class="inspector">
+      <div class="ins-tabs">
+        <button class="ins-tab active" data-t="tree">发射器结构</button>
+        <button class="ins-tab" data-t="assets">材质与贴图</button>
+        <button class="ins-tab" data-t="reuse">引擎复用指南</button>
+      </div>
+      <div class="ins-body" id="ins-body"></div>
+    </aside>
+  </div>
+
+  <div class="modal" id="img-modal" onclick="this.classList.remove('open')">
+    <div style="text-align:center;">
+      <img id="modal-img" src="" />
+      <div id="modal-cap" style="margin-top:10px;color:#e2e8f0;font-size:13px;"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/controls/OrbitControls';
+    import { GLTFLoader } from 'three/loaders/GLTFLoader';
+
+    const params = new URLSearchParams(window.location.search);
+    let gameId = params.get('game');
+    if (!gameId) {
+      const gResp = await fetch('/api/games');
+      const gData = await gResp.json();
+      gameId = gData.default_game || gData.games?.[0]?.game_id || '';
+    }
+    const BASE_PREFIX = `/api/game/${encodeURIComponent(gameId)}/`;
+    const catalogResp = await fetch(BASE_PREFIX + 'vfx_prefabs/vfx_studio_catalog.json');
+    if (!catalogResp.ok) {
+      document.getElementById('hud-title').textContent = '当前游戏未导出 VFX 预制体清单';
+      document.getElementById('hud-desc').textContent = `未找到 ${BASE_PREFIX}vfx_prefabs/vfx_studio_catalog.json`;
+      throw new Error('Missing vfx_studio_catalog.json');
+    }
+    const catalog = await catalogResp.json();
+    const prefabs = catalog.prefabs || [];
+    const gameName = catalog.game || gameId;
+    document.title = `${gameName} · 3D 实时特效预制体预览台`;
+    document.getElementById('page-title').textContent = `${gameName} · 3D 实时特效预制体与刀光 Shader 预览台`;
+    document.getElementById('stat-line').textContent =
+      `已拆解 ${catalog.total_prefabs || prefabs.length} 套预制体 · ${catalog.total_3d_vfx_meshes || 0} 个 3D 特效网格 · ${catalog.total_unique_textures || 0} 张着色器贴图`;
+
+    const host = document.getElementById('vp-host');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, host.clientWidth / host.clientHeight, 0.05, 200);
+    camera.position.set(2.4, 2.2, 4.2);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.7, 0);
+
+    scene.add(new THREE.GridHelper(14, 28, 0x334155, 0x161f30));
+    scene.add(new THREE.HemisphereLight(0xffeedd, 0x1e293b, 0.9));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    dirLight.position.set(5, 8, 6);
+    scene.add(dirLight);
+
+    const texLoader = new THREE.TextureLoader();
+    const gltfLoader = new GLTFLoader();
+    const texCache = new Map();
+    function loadTex(relUrl) {
+      if (!relUrl) return null;
+      if (texCache.has(relUrl)) return texCache.get(relUrl);
+      const t = texLoader.load(BASE_PREFIX + relUrl);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      texCache.set(relUrl, t);
+      return t;
+    }
+
+    const VFX_VERT = `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `;
+    const VFX_FRAG = `
+      uniform sampler2D uMainTex;
+      uniform sampler2D uNoiseTex;
+      uniform int uHasMain;
+      uniform int uHasNoise;
+      uniform float uTime;
+      uniform vec2 uUvSpeed;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      uniform float uGlow;
+      uniform float uSweep;
+      uniform float uFlipCols;
+      uniform float uFlipRows;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+
+      void main() {
+        vec2 uv = vUv;
+        if (uFlipCols > 1.0 || uFlipRows > 1.0) {
+          float total = uFlipCols * uFlipRows;
+          float idx = floor(mod(uTime * 22.0, total));
+          float col = mod(idx, uFlipCols);
+          float row = floor(idx / uFlipCols);
+          uv = vec2((vUv.x + col) / uFlipCols, 1.0 - ((1.0 - vUv.y + row) / uFlipRows));
+        }
+
+        vec2 distort = vec2(0.0);
+        if (uHasNoise == 1) {
+          vec2 nUv = uv * vec2(2.0, 1.5) + uTime * uUvSpeed * 0.85;
+          vec3 nCol = texture2D(uNoiseTex, nUv).rgb;
+          distort = (nCol.rg - 0.5) * 0.14;
+        }
+
+        vec2 mUv = uv + uTime * uUvSpeed + distort;
+        float mask = 1.0;
+        vec3 texRgb = vec3(1.0);
+        if (uHasMain == 1) {
+          vec4 smp = texture2D(uMainTex, mUv);
+          texRgb = smp.rgb;
+          float luma = dot(smp.rgb, vec3(0.299, 0.587, 0.114));
+          mask = max(luma, smp.a * 0.65);
+        }
+
+        float sweepMask = 1.0;
+        if (uSweep > 0.5) {
+          float head = fract(uTime * 0.72);
+          float dist = fract(head - vUv.x);
+          sweepMask = smoothstep(0.95, 0.05, dist) * smoothstep(0.0, 0.06, dist);
+          float edgeFade = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159);
+          sweepMask *= pow(max(edgeFade, 0.08), 0.55);
+        }
+
+        float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 1.5);
+        vec3 col = mix(uColorA, uColorB, clamp(mask * 0.75 + fresnel * 0.45, 0.0, 1.0));
+        col *= (0.45 + texRgb * 1.15) * uGlow;
+        float alpha = clamp(mask * sweepMask * 1.15, 0.0, 1.0);
+        if (alpha < 0.02) discard;
+        gl_FragColor = vec4(col * alpha, alpha);
+      }
+    `;
+
+    function makeVfxMaterial(pf, opts = {}) {
+      const mainTex = loadTex(opts.texUrl || pf.primary_texture);
+      const noiseTex = loadTex(pf.noise_texture);
+      const cA = new THREE.Color(...(pf.default_color || [1, 0.75, 0.2]));
+      const cB = new THREE.Color(...(pf.accent_color || [1, 0.95, 0.7]));
+      const uvs = opts.uvSpeed || pf.uv_speed || [0.7, -0.3];
+      return new THREE.ShaderMaterial({
+        vertexShader: VFX_VERT,
+        fragmentShader: VFX_FRAG,
+        uniforms: {
+          uMainTex: { value: mainTex },
+          uNoiseTex: { value: noiseTex },
+          uHasMain: { value: mainTex ? 1 : 0 },
+          uHasNoise: { value: noiseTex ? 1 : 0 },
+          uTime: { value: 0 },
+          uUvSpeed: { value: new THREE.Vector2(uvs[0], uvs[1]) },
+          uColorA: { value: cA },
+          uColorB: { value: cB },
+          uGlow: { value: glowVal },
+          uSweep: { value: opts.sweep ? 1.0 : 0.0 },
+          uFlipCols: { value: opts.flipCols || 1.0 },
+          uFlipRows: { value: opts.flipRows || 1.0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        wireframe: wireframeMode,
+      });
+    }
+
+    function createSlashArcGeometry(innerR, outerR, arcAngle, heightTwist, segs = 64) {
+      const geo = new THREE.BufferGeometry();
+      const pos = [], uvs = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const ang = (u - 0.5) * arcAngle;
+        const h = Math.sin(u * Math.PI) * heightTwist;
+        const taper = Math.sin(u * Math.PI);
+        const rIn = innerR + (1.0 - taper) * 0.25;
+        const rOut = outerR * (0.72 + 0.28 * taper);
+        pos.push(Math.cos(ang) * rIn, h, Math.sin(ang) * rIn);
+        uvs.push(u, 0);
+        pos.push(Math.cos(ang) * rOut, h + 0.14 * taper, Math.sin(ang) * rOut);
+        uvs.push(u, 1);
+        if (i < segs) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, b, c, b, d, c);
+        }
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    let activeGroupFilter = '全部';
+    let searchQuery = '';
+    let selectedId = prefabs[0]?.id;
+    let insTab = 'tree';
+    let playing = true;
+    let speed = 1.0;
+    let glowVal = 2.0;
+    let wireframeMode = false;
+    let simTime = 0;
+
+    let stageRoot = new THREE.Group();
+    let meshLayer = new THREE.Group();
+    let ribbonLayer = new THREE.Group();
+    let particleLayer = new THREE.Group();
+    stageRoot.add(meshLayer, ribbonLayer, particleLayer);
+    scene.add(stageRoot);
+
+    let activeShaders = [], activeParticles = [], activeStickPivot = null, activePulseNodes = [];
+
+    function clearStage() {
+      for (const grp of [meshLayer, ribbonLayer, particleLayer]) {
+        while (grp.children.length) grp.remove(grp.children[0]);
+      }
+      activeShaders = []; activeParticles = []; activeStickPivot = null; activePulseNodes = []; simTime = 0;
+    }
+
+    function buildPrefabScene(pf) {
+      clearStage();
+      document.getElementById('hud-title').textContent = pf.name;
+      document.getElementById('hud-desc').textContent = pf.summary || '';
+      const rKinds = [...new Set((pf.renderers || []).map(r => r.kind))].join(' + ') || 'Composite';
+      document.getElementById('hud-shader-info').textContent =
+        `渲染管线：${rKinds} · ${(pf.emitters || []).length} Emitters · ${(pf.meshes || []).length} 3D网格`;
+
+      const meshes = pf.meshes || [];
+      meshes.forEach((m, i) => {
+        const slotGrp = new THREE.Group();
+        const offsetX = meshes.length > 1 ? (i - (meshes.length - 1) / 2) * 2.1 : 0;
+        slotGrp.position.set(offsetX, 0.85, 0);
+        meshLayer.add(slotGrp);
+        gltfLoader.load(BASE_PREFIX + m.web_glb, gltf => {
+          const obj = gltf.scene;
+          const isSlash = /trail|dao|wind|blade|dg|arc|slash/i.test(m.stem || '');
+          const shMat = makeVfxMaterial(pf, { sweep: isSlash });
+          activeShaders.push(shMat);
+          obj.traverse(n => { if (n.isMesh) n.material = shMat; });
+          const box = new THREE.Box3().setFromObject(obj);
+          const sz = box.getSize(new THREE.Vector3());
+          const ctr = box.getCenter(new THREE.Vector3());
+          const md = Math.max(sz.x, sz.y, sz.z, 0.1);
+          const s = 2.0 / md;
+          obj.scale.setScalar(s);
+          obj.position.sub(ctr.multiplyScalar(s));
+          slotGrp.add(obj);
+          activePulseNodes.push({ obj: slotGrp, kind: isSlash ? 'slash' : 'spin', baseY: 0.85 });
+        });
+      });
+
+      const hasRibbon = (pf.renderers || []).some(r => r.kind === 'Ribbon') ||
+        ['ribbon_slash', 'spin_ring', 'mesh_slash'].includes(pf.preview_archetype);
+      if (hasRibbon) {
+        const isSpin = pf.preview_archetype === 'spin_ring';
+        const arc = isSpin ? Math.PI * 1.92 : Math.PI * 1.25;
+        const rib1 = new THREE.Mesh(createSlashArcGeometry(0.65, 2.25, arc, isSpin ? 0.0 : 0.35), makeVfxMaterial(pf, { sweep: true, uvSpeed: [1.35, -0.25] }));
+        activeShaders.push(rib1.material);
+        rib1.position.y = 0.95; rib1.rotation.z = isSpin ? 0 : 0.22;
+        ribbonLayer.add(rib1);
+
+        const mat2 = makeVfxMaterial(pf, { sweep: true, uvSpeed: [2.2, 0.4] });
+        mat2.uniforms.uColorA.value.lerp(new THREE.Color(1, 1, 1), 0.45);
+        activeShaders.push(mat2);
+        const rib2 = new THREE.Mesh(createSlashArcGeometry(1.55, 2.38, arc, isSpin ? 0.0 : 0.38), mat2);
+        rib2.position.y = 0.96; rib2.rotation.z = isSpin ? 0 : 0.22;
+        ribbonLayer.add(rib2);
+
+        const pivot = new THREE.Group();
+        pivot.position.y = 0.95; pivot.rotation.z = isSpin ? 0 : 0.22;
+        const staffGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.3, 12);
+        staffGeo.rotateZ(Math.PI / 2); staffGeo.translate(1.15, 0, 0);
+        pivot.add(new THREE.Mesh(staffGeo, new THREE.MeshStandardMaterial({
+          color: 0xd97706, metalness: 0.75, roughness: 0.25,
+          emissive: new THREE.Color(...(pf.default_color || [1, 0.75, 0.2])), emissiveIntensity: 0.55,
+        })));
+        ribbonLayer.add(pivot);
+        activeStickPivot = { pivot, arc, isSpin };
+      }
+
+      if (['ground_ring', 'rune_burst', 'shockwave_burst', 'fire_burst'].includes(pf.preview_archetype) || (pf.renderers || []).some(r => r.kind === 'Decal')) {
+        const ringGeo = new THREE.RingGeometry(0.15, 2.35, 64);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = makeVfxMaterial(pf, { sweep: false, uvSpeed: [0.25, 0.25] });
+        activeShaders.push(ringMat);
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.y = 0.03;
+        particleLayer.add(ring);
+        activePulseNodes.push({ obj: ring, kind: pf.preview_archetype === 'ground_ring' ? 'spin_flat' : 'expand', baseY: 0.03 });
+      }
+
+      if (pf.flipbook_texture && pf.flipbook_grid) {
+        const [fc, fr] = pf.flipbook_grid;
+        const fbMat = makeVfxMaterial(pf, { texUrl: pf.flipbook_texture, uvSpeed: [0, 0], flipCols: fc, flipRows: fr });
+        activeShaders.push(fbMat);
+        const count = pf.preview_archetype === 'ground_ring' ? 10 : 6;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2;
+          const rad = pf.preview_archetype === 'ground_ring' ? 1.75 : 0.45 + (i % 3) * 0.35;
+          const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.35), fbMat);
+          pl.position.set(Math.cos(ang) * rad, 0.72, Math.sin(ang) * rad);
+          pl.lookAt(0, 0.72, 0);
+          particleLayer.add(pl);
+        }
+      }
+
+      const pCount = 150;
+      const pPos = new Float32Array(pCount * 3);
+      const pVel = [];
+      for (let i = 0; i < pCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.6 + Math.random() * 2.2;
+        pPos[i * 3] = (Math.random() - 0.5) * 0.4;
+        pPos[i * 3 + 1] = 0.4 + Math.random() * 0.5;
+        pPos[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+        pVel.push({ vx: Math.cos(ang) * spd, vy: 0.4 + Math.random() * 2.1, vz: Math.sin(ang) * spd, life: Math.random() });
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({
+        color: new THREE.Color(...(pf.accent_color || [1, 0.85, 0.4])),
+        size: 0.11, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      particleLayer.add(pts);
+      activeParticles.push({ pts, vel: pVel });
+
+      renderInspector(pf);
+    }
+
+    function renderInspector(pf) {
+      const body = document.getElementById('ins-body');
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      if (insTab === 'tree') {
+        const emittersHtml = (pf.emitters || []).map((em, i) => `
+          <div class="kv-row">
+            <span class="kv-k">#${i + 1} ${esc(em.name)}</span>
+            <span class="kv-v">${esc(String(em.sim_target).split('::').pop())} · ${em.local_space ? 'Local' : 'World'}</span>
+          </div>`).join('') || '<div class="kv-k">纯 3D 网格/复合预设</div>';
+
+        const renderersHtml = (pf.renderers || []).map(r => {
+          const mats = (r.materials || []).map(x => x.split('/').pop().replace('.uasset', '')).join(', ') || '默认';
+          const ms = (r.meshes || []).map(x => x.split('/').pop().replace('.uasset', '')).join(', ');
+          const sub = r.sub_image_size ? `${r.sub_image_size[0]}×${r.sub_image_size[1]} Flipbook` : '单帧';
+          return `
+            <div class="sec-card" style="padding:8px;margin-bottom:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span class="badge gold">${esc(r.kind)} Renderer</span>
+                <span style="font-size:10.5px;color:var(--muted);">${esc(sub)}</span>
+              </div>
+              <div class="kv-row"><span class="kv-k">材质实例</span><span class="kv-v">${esc(mats)}</span></div>
+              ${ms ? `<div class="kv-row"><span class="kv-k">3D 网格</span><span class="kv-v">${esc(ms)}</span></div>` : ''}
+            </div>`;
+        }).join('') || '<div class="kv-k">无独立渲染器记录</div>';
+
+        const curvesHtml = (pf.color_curves || []).slice(0, 4).map(cc => {
+          const stops = (cc.keys || []).map(k =>
+            `rgb(${Math.min(255, Math.round(Math.max(0, k.r) * 255))},${Math.min(255, Math.round(Math.max(0, k.g) * 255))},${Math.min(255, Math.round(Math.max(0, k.b) * 255))}) ${Math.round(k.t * 100)}%`
+          ).join(', ');
+          return `<div style="margin-bottom:6px;"><div style="font-size:11px;color:var(--muted);">${esc(cc.name)}</div><div class="grad-bar" style="background:linear-gradient(90deg, ${stops || '#f59e0b, #fbbf24'});"></div></div>`;
+        }).join('');
+
+        body.innerHTML = `
+          <div class="sec-card">
+            <h3>发射器层级（${(pf.emitters || []).length} 个）</h3>
+            <div class="kv-row"><span class="kv-k">源资产</span><span class="kv-v">${esc((pf.ng_vfs || '').split('/').pop())}</span></div>
+            ${emittersHtml}
+          </div>
+          <div class="sec-card"><h3>渲染器拆解（${(pf.renderers || []).length} 层）</h3>${renderersHtml}</div>
+          ${curvesHtml ? `<div class="sec-card"><h3>原生 HDR 颜色演变曲线</h3>${curvesHtml}</div>` : ''}
+        `;
+      } else if (insTab === 'assets') {
+        const texHtml = (pf.textures || []).map(t => `
+          <div class="tex-card" data-src="${esc(BASE_PREFIX + t.web_url)}" data-cap="${esc(t.slot + ' · ' + t.file)}">
+            <img src="${esc(BASE_PREFIX + t.web_url)}" loading="lazy" />
+            <div class="tname" title="${esc(t.file)}">${esc(t.slot)}</div>
+          </div>`).join('') || '<div class="kv-k">使用公共刀光贴图</div>';
+        const matHtml = (pf.materials || []).map(m => `
+          <div class="sec-card" style="padding:8px;">
+            <div style="font-weight:700;color:var(--blue);margin-bottom:4px;">${esc(m.name)} <span class="badge">${esc((m.blend_mode || '').replace('BLEND_', ''))}</span></div>
+            <div class="kv-row"><span class="kv-k">母材质</span><span class="kv-v">${esc((m.parent_shader || '').split('/').pop())}</span></div>
+            ${Object.entries(m.vectors || {}).slice(0, 5).map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">[${v.join(', ')}]</span></div>`).join('')}
+            ${Object.entries(m.scalars || {}).slice(0, 6).map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">${v}</span></div>`).join('')}
+          </div>`).join('');
+        const meshHtml = (pf.meshes || []).map(m => `<div class="kv-row"><span class="kv-k">${esc(m.stem)}</span><span class="kv-v">${esc(m.local_glb)}</span></div>`).join('') || '<div class="kv-k">程序化生成，无需静态网格</div>';
+
+        body.innerHTML = `
+          <div class="sec-card"><h3>提取的 3D 特效网格（.glb）</h3>${meshHtml}</div>
+          <div class="sec-card"><h3>真实着色器贴图（点击放大 · ${(pf.textures || []).length} 张）</h3><div class="tex-grid">${texHtml}</div></div>
+          <div class="sec-card"><h3>材质实例核心参数</h3>${matHtml || '<div class="kv-k">无覆盖材质</div>'}</div>
+        `;
+        body.querySelectorAll('.tex-card').forEach(el => el.addEventListener('click', () => {
+          document.getElementById('modal-img').src = el.dataset.src;
+          document.getElementById('modal-cap').textContent = el.dataset.cap;
+          document.getElementById('img-modal').classList.add('open');
+        }));
+      } else {
+        body.innerHTML = `
+          <div class="sec-card">
+            <h3>导出包自包含预制体目录结构</h3>
+            <div class="code-box">&lt;export_dir&gt;/vfx_prefabs/${esc(pf.id)}/
+├── prefab_recipe.json     (发射器/材质/曲线参数配方)
+├── 复用指南_UE5与Unity.md  (引擎 1:1 重建步骤对照表)
+├── meshes/*.glb           (3D 刀光/冲击波/闪电网格)
+├── textures/*.png         (全部贴图/遮罩/噪波/Flipbook)
+└── source_json/*.json     (原始系统与材质反序列化数据)</div>
+          </div>
+          <div class="sec-card">
+            <h3>在 UE5 Niagara / Unity VFX Graph 中 1:1 复刻</h3>
+            <ol style="padding-left:18px;margin:4px 0;line-height:1.65;color:#cbd5e1;">
+              <li>将本预制体目录下的 <code>meshes/*.glb</code> 与 <code>textures/*.png</code> 导入目标工程。</li>
+              <li>对照「发射器结构」添加对应的 Ribbon / Mesh / Sprite / Decal 渲染层。</li>
+              <li>Unlit 材质设为 <code>Additive / Translucent + TwoSided</code>，按 UV 滚动速度 <code>[${(pf.uv_speed || []).join(', ')}]</code> 接 Panner / TilingAndOffset 驱动流动，乘以 HDR 发光色激活泛光。</li>
+            </ol>
+          </div>
+        `;
+      }
+    }
+
+    const groups = ['全部', ...new Set(prefabs.map(p => p.group || '核心特效'))];
+    function renderSidebar() {
+      const pills = document.getElementById('cat-pills');
+      pills.innerHTML = groups.map(g => `<button class="${g === activeGroupFilter ? 'active' : ''}" data-g="${g}">${g}</button>`).join('');
+      pills.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { activeGroupFilter = b.dataset.g; renderSidebar(); }));
+      const list = document.getElementById('prefab-list');
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = prefabs.filter(p => {
+        if (activeGroupFilter !== '全部' && (p.group || '核心特效') !== activeGroupFilter) return false;
+        if (q && !`${p.name} ${p.summary || ''} ${p.id} ${p.group || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      list.innerHTML = filtered.map(p => {
+        const c = p.default_color || [1, 0.8, 0.2];
+        const rgb = `rgb(${Math.round(c[0]*255)},${Math.round(c[1]*255)},${Math.round(c[2]*255)})`;
+        return `
+          <button class="prefab-item ${p.id === selectedId ? 'active' : ''}" data-id="${p.id}">
+            <div class="prefab-title"><span class="color-dot" style="background:${rgb};color:${rgb};"></span><span>${p.name}</span></div>
+            <div class="prefab-meta">
+              <span class="badge gold">${(p.renderers || []).length} 层渲染</span>
+              ${(p.meshes || []).length ? `<span class="badge green">${p.meshes.length} 3D网格</span>` : ''}
+              <span>${(p.textures || []).length} 贴图</span>
+            </div>
+          </button>`;
+      }).join('');
+      list.querySelectorAll('.prefab-item').forEach(b => b.addEventListener('click', () => {
+        selectedId = b.dataset.id; renderSidebar();
+        const pf = prefabs.find(x => x.id === selectedId);
+        if (pf) buildPrefabScene(pf);
+      }));
+    }
+
+    document.getElementById('q-search').addEventListener('input', e => { searchQuery = e.target.value; renderSidebar(); });
+    document.querySelectorAll('.ins-tab').forEach(b => b.addEventListener('click', () => {
+      insTab = b.dataset.t;
+      document.querySelectorAll('.ins-tab').forEach(x => x.classList.toggle('active', x === b));
+      const pf = prefabs.find(x => x.id === selectedId);
+      if (pf) renderInspector(pf);
+    }));
+    document.getElementById('btn-play').addEventListener('click', e => { playing = !playing; e.target.textContent = playing ? '暂停' : '播放'; });
+    document.getElementById('btn-replay').addEventListener('click', () => { simTime = 0; });
+    document.getElementById('sel-speed').addEventListener('change', e => { speed = Number(e.target.value) || 1; });
+    document.getElementById('rng-glow').addEventListener('input', e => { glowVal = Number(e.target.value); activeShaders.forEach(s => { s.uniforms.uGlow.value = glowVal; }); });
+    document.getElementById('chk-mesh').addEventListener('change', e => { meshLayer.visible = e.target.checked; });
+    document.getElementById('chk-ribbon').addEventListener('change', e => { ribbonLayer.visible = e.target.checked; });
+    document.getElementById('chk-particles').addEventListener('change', e => { particleLayer.visible = e.target.checked; });
+    document.getElementById('btn-wire').addEventListener('click', e => { wireframeMode = !wireframeMode; e.target.classList.toggle('active', wireframeMode); activeShaders.forEach(s => { s.wireframe = wireframeMode; }); });
+    document.getElementById('btn-reset-cam').addEventListener('click', () => { camera.position.set(2.4, 2.2, 4.2); controls.target.set(0, 0.7, 0); controls.update(); });
+    window.addEventListener('resize', () => { camera.aspect = host.clientWidth / host.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(host.clientWidth, host.clientHeight); });
+
+    const clock = new THREE.Clock();
+    function tick() {
+      requestAnimationFrame(tick);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (playing) {
+        simTime += dt * speed;
+        activeShaders.forEach(s => { s.uniforms.uTime.value = simTime; });
+        if (activeStickPivot) {
+          const { pivot, arc, isSpin } = activeStickPivot;
+          if (isSpin) pivot.rotation.y = simTime * 7.5;
+          else pivot.rotation.y = -(((simTime * 0.72) % 1.0) - 0.5) * arc;
+        }
+        activePulseNodes.forEach(n => {
+          if (n.kind === 'slash') {
+            const cyc = (simTime * 0.85) % 1.0;
+            n.obj.rotation.y = -0.9 + cyc * 1.8;
+            n.obj.scale.setScalar(0.85 + Math.sin(cyc * Math.PI) * 0.35);
+          } else if (n.kind === 'expand') {
+            const cyc = (simTime * 0.65) % 1.0;
+            n.obj.scale.setScalar(0.35 + cyc * 1.35);
+            n.obj.rotation.y = simTime * 0.9;
+          } else if (n.kind === 'spin_flat') {
+            n.obj.rotation.y = simTime * 0.55;
+          } else {
+            n.obj.rotation.y = simTime * 0.75;
+            n.obj.position.y = n.baseY + Math.sin(simTime * 2.2) * 0.08;
+          }
+        });
+        activeParticles.forEach(ps => {
+          const posAttr = ps.pts.geometry.getAttribute('position');
+          const arr = posAttr.array;
+          for (let i = 0; i < ps.vel.length; i++) {
+            const v = ps.vel[i];
+            v.life += dt * speed * 0.75;
+            if (v.life >= 1.0) {
+              v.life = 0;
+              arr[i * 3] = (Math.random() - 0.5) * 0.35;
+              arr[i * 3 + 1] = 0.35 + Math.random() * 0.4;
+              arr[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
+            } else {
+              arr[i * 3] += v.vx * dt * speed;
+              arr[i * 3 + 1] += (v.vy - v.life * 2.2) * dt * speed;
+              arr[i * 3 + 2] += v.vz * dt * speed;
+            }
+          }
+          posAttr.needsUpdate = true;
+        });
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    renderSidebar();
+    if (prefabs[0]) buildPrefabScene(prefabs[0]);
+    tick();
+  </script>
+</body>
+</html>
