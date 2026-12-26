@@ -50,10 +50,15 @@ def _find_dds_bytes(vfs: FalcomVFS, tex_name: str, tex_dir_hint: str) -> bytes |
     if not tex_name:
         return None
     base = tex_name.replace("/", "\\").strip()
+    fname = Path(base).name
     candidates = [
         f"{tex_dir_hint}\\{base}",
+        f"{tex_dir_hint}\\{fname}",
         f"{Path(tex_dir_hint).parent}\\{base}",
-        f"IMAGE\\{base}",
+        f"{Path(tex_dir_hint).parent}\\{fname}",
+        f"MAP\\COMMON\\H\\{fname}",
+        f"MAP\\COMMON\\{fname}",
+        f"IMAGE\\{fname}",
     ]
     for c in candidates:
         if vfs.exists(c, "data"):
@@ -72,15 +77,158 @@ def _dds_to_png_bytes(raw_dds: bytes) -> bytes | None:
         if max(img.size) > 512:
             img.thumbnail((512, 512), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=True)
+        img.save(buf, format="PNG", compress_level=3)
         return buf.getvalue()
     except Exception:
         return None
 
 
+def _parse_ymo_v17(raw: bytes) -> dict:
+    """Parse Falcom Yeti v2 .YMO (version 17, e.g., Ys Origin) with exact 0-byte residual precision."""
+    n_mat, n_anim, n_mesh, n_bone = struct.unpack_from("<4I", raw, 0x10)
+    off = 0x28C
+
+    materials = []
+    for _ in range(n_mat):
+        rec = raw[off : off + 0x2EC]
+        diff_rgba = struct.unpack_from("<4f", rec, 0x10)
+        if not all(0.0 <= x <= 2.0 and math.isfinite(x) for x in diff_rgba):
+            diff_rgba = (1.0, 1.0, 1.0, 1.0)
+        tex = _cstr(rec[0xAC:0x16C])
+        if not tex.lower().endswith(".dds"):
+            pos = rec.lower().find(b".dds")
+            if pos != -1:
+                s = pos
+                while s > 0 and 32 <= rec[s - 1] < 127:
+                    s -= 1
+                tex = rec[s : pos + 4].decode("ascii", errors="ignore")
+        materials.append({"texture": tex, "color": diff_rgba})
+        off += 0x2EC
+
+    bones = []
+    for _ in range(n_bone):
+        rec = raw[off : off + 0x2A0]
+        name = _cstr(rec[0x000:0x060])
+        child = _cstr(rec[0x060:0x0C0])
+        sib = _cstr(rec[0x0C0:0x120])
+        parent = _cstr(rec[0x120:0x180])
+        mesh = _cstr(rec[0x180:0x1E0])
+        local_mat = np.array(struct.unpack_from("<16f", rec, 0x1E0), dtype=np.float32).reshape(4, 4)
+        inv_bind = np.array(struct.unpack_from("<16f", rec, 0x220), dtype=np.float32).reshape(4, 4)
+        scl = struct.unpack_from("<3f", rec, 0x260)
+        pos = struct.unpack_from("<3f", rec, 0x26C)
+        quat = struct.unpack_from("<4f", rec, 0x278)
+        bones.append({
+            "name": name,
+            "child": child,
+            "sibling": sib,
+            "parent": parent,
+            "mesh": mesh,
+            "local_mat": local_mat,
+            "inv_bind": inv_bind,
+            "scale": scl,
+            "pos": pos,
+            "quat": quat,
+        })
+        off += 0x2A0
+
+    meshes = []
+    for _ in range(n_mesh):
+        mname = _cstr(raw[off : off + 0x60])
+        n_sub, n_vb, n_ib, n_skin, w_per_v, n_mb = struct.unpack_from("<6I", raw, off + 0x88)
+        off += 0xB4
+        mesh_bones = []
+        for k in range(n_mb):
+            mesh_bones.append(_cstr(raw[off + k * 0x60 : off + (k + 1) * 0x60]))
+        off += n_mb * 0x60
+        subsets = []
+        for _ in range(n_sub):
+            sd = struct.unpack_from("<8I", raw, off)
+            pal = list(struct.unpack_from(f"<{n_skin}i", raw, off + 0x20)) if n_skin else []
+            subsets.append({
+                "mat_id": sd[0],
+                "start_prim": sd[1],
+                "prim_count": sd[2],
+                "start_vert": sd[3],
+                "vert_count": sd[4],
+                "bone_palette": pal,
+            })
+            off += 0x20 + n_skin * 4
+        vb_descs = [struct.unpack_from("<5I", raw, off + k * 20) for k in range(n_vb)]
+        off += n_vb * 20
+        vbs = []
+        for vd in vb_descs:
+            cnt, stride, fvf = vd[2], vd[3], vd[4]
+            sz = cnt * stride
+            vbs.append({"count": cnt, "fvf": fvf, "stride": stride, "data": raw[off : off + sz]})
+            off += sz
+        ib_descs = [struct.unpack_from("<5I", raw, off + k * 20) for k in range(n_ib)]
+        off += n_ib * 20
+        ibs = []
+        for idd in ib_descs:
+            cnt, stride, fmt = idd[2], idd[3], idd[4]
+            sz = cnt * stride
+            ibs.append({"count": cnt, "fmt": fmt, "stride": stride, "data": raw[off : off + sz]})
+            off += sz
+        meshes.append({
+            "name": mname,
+            "mesh_bones": mesh_bones,
+            "w_per_v": w_per_v,
+            "subsets": subsets,
+            "vbs": vbs,
+            "ibs": ibs,
+        })
+
+    anims = []
+    for ai in range(n_anim):
+        if off + 0xA0 > len(raw):
+            break
+        aname = _cstr(raw[off : off + 0x60]) or f"Anim_{ai}"
+        start_f, end_f, loop_flag = struct.unpack_from("<3I", raw, off + 0x88)
+        step1, step2 = struct.unpack_from("<2f", raw, off + 0x94)
+        n_tr = struct.unpack_from("<I", raw, off + 0x9C)[0]
+        off += 0xA0
+        clip_tracks = []
+        for _ in range(n_tr):
+            if off + 0x70 > len(raw):
+                break
+            tname = _cstr(raw[off : off + 0x60])
+            n_scl, n_rot, n_pos, n_matk = struct.unpack_from("<4I", raw, off + 0x60)
+            off += 0x70
+            tr = {"bone": tname, "pos": [], "rot": [], "scl": []}
+            for _ in range(n_scl):
+                sx, sy, sz, t = struct.unpack_from("<4f", raw, off)
+                tr["scl"].append((t, sx, sy, sz))
+                off += 16
+            for _ in range(n_rot):
+                qx, qy, qz, qw, t = struct.unpack_from("<5f", raw, off)
+                tr["rot"].append((t, qx, qy, qz, qw))
+                off += 20
+            for _ in range(n_pos):
+                px, py, pz, t = struct.unpack_from("<4f", raw, off)
+                tr["pos"].append((t, px, py, pz))
+                off += 16
+            off += n_matk * 68
+            clip_tracks.append(tr)
+        dur_frames = max(0, end_f - start_f) if end_f > start_f else end_f
+        anims.append({
+            "name": aname,
+            "start": start_f,
+            "count": dur_frames,
+            "loop": loop_flag,
+            "step": 0.5,
+            "clip_tracks": clip_tracks,
+        })
+
+    return {"anims": anims, "materials": materials, "bones": bones, "meshes": meshes, "tracks": []}
+
+
 def _parse_ymo(raw: bytes) -> dict:
     if len(raw) < 0x170 or raw[:4] != b"YMO\x00":
         raise ValueError("Invalid YMO magic")
+    ver = struct.unpack_from("<I", raw, 4)[0]
+    if ver >= 17:
+        return _parse_ymo_v17(raw)
     n_mat, n_anim, n_mesh, n_bone, n_track, _, n_uv = struct.unpack_from("<7I", raw, 0x14)
     off = 0x170
 
@@ -579,15 +727,24 @@ def convert_ymo_to_glb(vfs: FalcomVFS, ymo_path: str, tex_dir_hint: str, out_glb
     tracks_by_bone = {tr["bone"]: tr for tr in ymo["tracks"] if tr["bone"] in bone_name_to_idx}
 
     for ar in ymo["anims"]:
-        if ar["count"] <= 1 or not tracks_by_bone:
-            continue
-        t_start = float(ar["start"])
-        t_end = float(ar["start"] + ar["count"])
-        fps = max(10.0, min(60.0, ar["step"] * 60.0))
+        if "clip_tracks" in ar:
+            clip_map = {tr["bone"]: tr for tr in ar["clip_tracks"] if tr["bone"] in bone_name_to_idx}
+            if ar["count"] <= 1 or not clip_map:
+                continue
+            t_start = float(ar["start"])
+            t_end = float(ar["start"] + ar["count"])
+            fps = 30.0
+        else:
+            clip_map = tracks_by_bone
+            if ar["count"] <= 1 or not clip_map:
+                continue
+            t_start = float(ar["start"])
+            t_end = float(ar["start"] + ar["count"])
+            fps = max(10.0, min(60.0, ar["step"] * 60.0))
         channels = []
         samplers = []
 
-        for bname, tr in tracks_by_bone.items():
+        for bname, tr in clip_map.items():
             node_i = bone_name_to_idx[bname]
             for path_key, raw_keys, acc_type in [
                 ("translation", tr["pos"], "VEC3"),
@@ -596,10 +753,15 @@ def convert_ymo_to_glb(vfs: FalcomVFS, ymo_path: str, tex_dir_hint: str, out_glb
             ]:
                 if not raw_keys:
                     continue
-                sliced = [k for k in raw_keys if t_start - 0.5 <= k[0] <= t_end + 0.5]
+                if "clip_tracks" in ar:
+                    sliced = raw_keys
+                    t0_base = float(sliced[0][0]) if sliced else t_start
+                else:
+                    sliced = [k for k in raw_keys if t_start - 0.5 <= k[0] <= t_end + 0.5]
+                    t0_base = t_start
                 if len(sliced) < 2:
                     continue
-                times = np.array([(k[0] - t_start) / fps for k in sliced], dtype=np.float32)
+                times = np.array([(k[0] - t0_base) / fps for k in sliced], dtype=np.float32)
                 # Ensure strictly non-decreasing timestamps starting >= 0
                 times = np.maximum(0.0, times)
                 for ti in range(1, len(times)):
