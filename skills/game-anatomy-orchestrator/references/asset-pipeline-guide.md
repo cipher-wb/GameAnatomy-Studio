@@ -36,7 +36,11 @@ exports/<game>/media/
     - **全对象全量零截断 × 分类纯动画流式包 (`animation_packs`) 铁律**：
       - 严禁只按武器切分而遗漏主角基础动作（待机、行走、奔跑、冲刺、启停转向、跳跃滞空、闪避翻滚、轻功攀爬、八向受击、死亡、处决、全部副武器/影武），也严禁对 Boss / 精英 / 敌兵 / NPC 仅抽样 5~10 条敷衍交差！
       - 对多阶段 Boss（如一阶段与二阶段变身态），必须核查其 `AnimMontage` / `Ability` / `AnimBP` 是否**跨目录复用了基础形态的移动、待机或受击动作**，并在导出时通过同源骨骼名映射完整归档；伴生召唤物（如巨龙、分身、独立机关）须单列 3D 模型导出。
-      - 为兼顾**全游戏数千至上万条动作 100% 零截断覆盖**与浏览器秒开流畅度，单实体动作超过 30 条时统一采用 **「1 份轻量化基础网格 GLB + 若干分类纯动画包 (`media/models_3d/animpacks/*.glb`，无重复网格与贴图，通过 `animation_packs[]` 挂接)」**，前端按需流式加载并自动支持分类包切换与关键词搜索。
+      - 为兼顾**全游戏数千至上万条动作 100% 零截断覆盖**与浏览器秒开流畅度，单实体动作超过 30 条时统一采用 **「1 份轻量化基础网格 GLB（默认首包必须精选待机/行走/奔跑/冲刺/跳跃/爬梯/闪避/弹反等最常用基础动作，严禁放一堆受击充数）+ 若干分类纯动画包 (`media/models_3d/animpacks/*.glb`，含 `clip_names[]` 支持前端跨包全局搜索直达)」**，前端按需流式加载并自动支持分类包切换与跨包关键词搜索。
+    - **主角全部换装皮肤 × UE5 外袍布料渲染件 × Material Layer 0 PBR 皮肤识别铁律**：
+      - 必须核查外观/时装表（如 `DT_PBZAppearanceTable` / `DT_Skin` / `DT_Costume`），将主角全部可解锁正式皮肤套装逐套导出为独立 3D 模型并共享主角全部流式动画包；
+      - 遇到 UE5 Chaos Cloth（`CA_*`）外袍/披风/裙摆时，绝不可只导打底内衬 `*_Body_Simple` 充当成品角色，必须合入同目录对应的 `*_render` / `*_RenderMesh` 骨骼渲染部件；
+      - 遇到 UE5 Material Layers（`MAI_Skin` / `MAI_Cloth` / `EMaterialParameterAssociation::LayerParameter`）时，必须优先递归提取 `Index <= 0`（Layer 0 基础层）的 `Albedo`/`Basecolor`、`Normal` 与 `Mix/ARM` 贴图，防止 `Layer 1` 细节噪波或溶解遮罩覆盖皮肤与服饰底色。
     - 同时专项排查并导出主角通用移动/轻功/弹反包、副武器/影之武装动作包，以及全部动物化形与可操控变身形态，并将全量原始动作清单落盘至 `_ai_engineering_vault/datasets/`。
   - **真实 FPS 校准与二进制时长核验（严防 2× 慢动作）**：使用 `adapters/common/blender_ueformat_pro.py` 读取每条 `.ueanim` 元数据的真实 `frames_per_second`（24/30/60/120fps）并统一归一化到 60fps 基准轴；导出后**必跑** `adapters/common/glb_fps_audit.py <export_dir>/media/models_3d` 校验每条轨道的二进制真实秒数，杜绝 60fps 动画按 30fps 导出导致播放速度慢一半的畸变；
   - 除 Boss 本体外，还应尽量导出具代表性的**标志性城镇/城堡/Boss 战舞台 3D 地形模型**供策划审查空间尺度与动线；

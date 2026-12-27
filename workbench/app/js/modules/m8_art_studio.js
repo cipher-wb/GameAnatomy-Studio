@@ -467,7 +467,7 @@ export async function renderM8ArtStudio(root, data, ctx) {
 
         <div class="player-bar">
           <label style="font-size:12px;color:var(--text-muted);font-weight:700;">动作轨道：</label>
-          <input id="three-clip-filter" type="text" class="input-text" style="width:150px;min-width:120px;padding:4px 8px;font-size:12px;display:none;" placeholder="搜动作(如待机/奔跑/闪避)..." />
+          <input id="three-clip-filter" type="text" class="input-text" style="width:195px;min-width:140px;padding:4px 8px;font-size:12px;display:none;" placeholder="跨包搜动作(待机/奔跑/跳跃/爬梯)..." />
           <select id="three-clip-sel" class="select-sm" style="min-width:240px;max-width:380px;"></select>
           <button id="three-play" class="btn-primary">暂停</button>
           <button id="three-prev">◀ 逐帧</button>
@@ -498,12 +498,15 @@ export async function renderM8ArtStudio(root, data, ctx) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
 
-    scene.add(new THREE.HemisphereLight(0xfff5e6, 0x2a354d, 1.45));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
-    keyLight.position.set(8, 14, 9);
+    scene.add(new THREE.HemisphereLight(0xfff6eb, 0x3a4766, 1.85));
+    const keyLight = new THREE.DirectionalLight(0xfff8f0, 2.0);
+    keyLight.position.set(6, 12, 10);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.8);
-    rimLight.position.set(-8, 6, -8);
+    const fillLight = new THREE.DirectionalLight(0xcbd5e1, 0.95);
+    fillLight.position.set(-7, 5, 8);
+    scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.0);
+    rimLight.position.set(-6, 8, -10);
     scene.add(rimLight);
     scene.add(new THREE.GridHelper(24, 24, 0x3b4861, 0x232b3a));
 
@@ -548,22 +551,69 @@ export async function renderM8ArtStudio(root, data, ctx) {
     }
 
     let activeLabels = [];
+    let pendingSearchQuery = '';
     function renderClipOptions(q = '', preferIdx = 0) {
       const ql = q.trim().toLowerCase();
       const opts = [];
+      let matchedCount = 0;
       clips.forEach((cl, i) => {
         const lbl = activeLabels[i] || cl.name || `动作 ${i + 1}`;
         if (!ql || lbl.toLowerCase().includes(ql) || (cl.name || '').toLowerCase().includes(ql)) {
-          opts.push(`<option value="${i}" ${i === preferIdx ? 'selected' : ''}>${escapeHtml(lbl)} (${cl.duration.toFixed(2)}s)</option>`);
+          opts.push(`<option value="${i}" ${matchedCount === 0 && ql ? 'selected' : (i === preferIdx && !ql ? 'selected' : '')}>${escapeHtml(lbl)} (${cl.duration.toFixed(2)}s)</option>`);
+          matchedCount++;
         }
       });
-      clipSel.innerHTML = opts.length ? opts.join('') : '<option value="">无匹配动作</option>';
+      clipSel.innerHTML = opts.length ? opts.join('') : '<option value="">当前包无匹配（点上方高亮分类包切换）</option>';
+      return matchedCount;
+    }
+
+    function updateCrossPackSearchBadges(q) {
+      if (!packBar) return;
+      const ql = q.trim().toLowerCase();
+      let firstMatchedPackId = null;
+      packBar.querySelectorAll('.pack-tab-btn').forEach(btn => {
+        const pid = btn.dataset.packId;
+        let baseTxt = btn.dataset.origLabel;
+        if (!baseTxt) { baseTxt = btn.textContent.trim(); btn.dataset.origLabel = baseTxt; }
+        if (!ql) {
+          btn.textContent = baseTxt;
+          btn.style.outline = '';
+          return;
+        }
+        let hits = 0;
+        if (pid === '__base__') {
+          hits = baseClips.filter(cl => (cl.name || '').toLowerCase().includes(ql)).length;
+        } else {
+          const pk = (item.animation_packs || []).find(x => x.id === pid);
+          if (pk && Array.isArray(pk.clip_names)) {
+            hits = pk.clip_names.filter(n => n.toLowerCase().includes(ql)).length;
+          } else if (pk && (pk.label || '').toLowerCase().includes(ql)) {
+            hits = pk.count || 1;
+          }
+        }
+        if (hits > 0) {
+          btn.textContent = `${baseTxt} [命中${hits}]`;
+          btn.style.outline = '1.5px solid var(--accent)';
+          if (!firstMatchedPackId && pid !== currentPackId) firstMatchedPackId = pid;
+        } else {
+          btn.textContent = baseTxt;
+          btn.style.outline = '';
+        }
+      });
+      return firstMatchedPackId;
     }
 
     if (clipFilter) {
       clipFilter.addEventListener('input', () => {
-        renderClipOptions(clipFilter.value, 0);
-        if (clipSel.value !== '') playClipIndex(Number(clipSel.value));
+        const q = clipFilter.value;
+        const curHits = renderClipOptions(q, 0);
+        const altPack = updateCrossPackSearchBadges(q);
+        if (curHits > 0 && clipSel.value !== '') {
+          playClipIndex(Number(clipSel.value));
+        } else if (curHits === 0 && q.trim() && altPack) {
+          pendingSearchQuery = q;
+          activateAnimationPack(altPack);
+        }
       });
     }
 
@@ -588,16 +638,21 @@ export async function renderM8ArtStudio(root, data, ctx) {
           );
           if (hit >= 0) { startIdx = hit; initialAnimHint = null; }
         }
+        const totalAll = item.total_animation_count || ((baseClips.length) + (item.animation_packs || []).reduce((s, pk) => s + (pk.count || 0), 0));
         if (clipFilter) {
-          clipFilter.value = '';
-          clipFilter.style.display = clips.length > 8 ? 'inline-block' : 'none';
+          clipFilter.style.display = (clips.length > 5 || (item.animation_packs || []).length > 0) ? 'inline-block' : 'none';
+          if (pendingSearchQuery) {
+            clipFilter.value = pendingSearchQuery;
+          }
         }
-        renderClipOptions('', startIdx);
+        const activeQ = pendingSearchQuery || '';
+        pendingSearchQuery = '';
+        renderClipOptions(activeQ, startIdx);
+        updateCrossPackSearchBadges(activeQ);
         clipSel.disabled = false;
         playing = true;
         playBtn.textContent = '暂停';
-        playClipIndex(startIdx);
-        const totalAll = item.total_animation_count || ((baseClips.length) + (item.animation_packs || []).reduce((s, pk) => s + (pk.count || 0), 0));
+        playClipIndex(clipSel.value !== '' ? Number(clipSel.value) : startIdx);
         statusLbl.textContent = packLabel
           ? `已加载 [${packLabel}] · ${clips.length} 条轨道（全角共 ${totalAll} 动作）`
           : `已加载 · ${clips.length} 条骨骼动作轨道${totalAll > clips.length ? `（全角共 ${totalAll} 动作，可切换下方分类包）` : ''}`;

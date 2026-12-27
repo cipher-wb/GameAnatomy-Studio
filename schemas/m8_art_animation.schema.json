@@ -87,7 +87,8 @@
                 "glb_url": { "type": "string" },
                 "count": { "type": "integer" },
                 "category": { "type": "string" },
-                "note": { "type": "string" }
+                "note": { "type": "string" },
+                "clip_names": { "type": "array", "items": { "type": "string" } }
               }
             }
           },
