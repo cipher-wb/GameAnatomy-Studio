@@ -14,8 +14,9 @@ const CAT_GROUPS = [
   ['all', '全部资产'],
   ['protagonist', '主角'],
   ['weapon_moveset', '兵器模组'],
-  ['npc', '主要 NPC'],
   ['boss', '全部 Boss'],
+  ['enemy', '精英与敌兵'],
+  ['npc', '主要 NPC'],
   ['terrain', '3D 场景与建筑'],
   ['vfx', '特效 / 道具'],
 ];
@@ -122,7 +123,8 @@ export async function renderM8ArtStudio(root, data, ctx) {
       else if (!['all', 'protagonist', 'terrain', 'vfx'].includes(catFilter) && item.category !== catFilter) return false;
       if (rosterQuery.trim()) {
         const q = rosterQuery.trim().toLowerCase();
-        const blob = `${item.name} ${item.notes || ''} ${(item.animations || []).map(a => a.name).join(' ')}`.toLowerCase();
+        const pkTxt = (item.animation_packs || []).map(pk => `${pk.label || ''} ${pk.note || ''}`).join(' ');
+        const blob = `${item.name} ${item.notes || ''} ${pkTxt} ${(item.animations || []).map(a => a.name).join(' ')}`.toLowerCase();
         if (!blob.includes(q)) return false;
       }
       return true;
@@ -135,17 +137,30 @@ export async function renderM8ArtStudio(root, data, ctx) {
         <div class="card" style="padding:12px;">
           <input id="m8-search" class="input-text" style="width:100%;min-width:0;margin-bottom:8px;" placeholder="搜主角、Boss、动作名或 3D 场景..." value="${escapeHtml(rosterQuery)}" />
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;">
-            ${CAT_GROUPS.filter(([k]) => k !== 'weapon_moveset' || unifiedRoster.some(x => x.category === 'weapon_moveset')).map(([k, lbl]) => {
-              const cnt = k === 'weapon_moveset' ? ` (${unifiedRoster.filter(x => x.category === 'weapon_moveset').length})` : '';
-              return `<button class="u-cat-btn ${catFilter === k ? 'btn-primary' : ''}" data-cat="${k}" style="padding:4px 8px;font-size:11px;">${lbl}${cnt}</button>`;
+            ${CAT_GROUPS.filter(([k]) => {
+              if (k === 'all') return true;
+              if (k === 'protagonist') return unifiedRoster.some(x => ['protagonist', 'character'].includes(x.category));
+              if (k === 'terrain') return unifiedRoster.some(x => ['terrain', 'architecture'].includes(x.category));
+              if (k === 'vfx') return unifiedRoster.some(x => ['vfx', 'prop'].includes(x.category));
+              return unifiedRoster.some(x => x.category === k);
+            }).map(([k, lbl]) => {
+              let n = 0;
+              if (k === 'all') n = unifiedRoster.length;
+              else if (k === 'protagonist') n = unifiedRoster.filter(x => ['protagonist', 'character'].includes(x.category)).length;
+              else if (k === 'terrain') n = unifiedRoster.filter(x => ['terrain', 'architecture'].includes(x.category)).length;
+              else if (k === 'vfx') n = unifiedRoster.filter(x => ['vfx', 'prop'].includes(x.category)).length;
+              else n = unifiedRoster.filter(x => x.category === k).length;
+              return `<button class="u-cat-btn ${catFilter === k ? 'btn-primary' : ''}" data-cat="${k}" style="padding:4px 8px;font-size:11px;">${lbl} (${n})</button>`;
             }).join('')}
           </div>
           <div id="unified-list" class="roster-list" style="max-height:70vh;">
             ${filtered.map(item => {
               const [cbLbl, cbCls] = CAT_BADGE[item.category] || [item.category, ''];
-              const uniqueAnimCount = item._kind === '2d'
+              const packAnimSum = (item.animation_packs || []).reduce((s, pk) => s + (pk.count || 0), 0);
+              const uniqueAnimCount = item.total_animation_count || (item._kind === '2d'
                 ? new Set((item.animations || []).map(a => a.name)).size
-                : (item.animations || []).length;
+                : ((item.animations || []).length + packAnimSum));
+              const packTag = (item.animation_packs || []).length ? ` · ${item.animation_packs.length + ((item.animations || []).length ? 1 : 0)}套动作包` : '';
               return `
                 <button class="roster-btn ${item.id === selectedId ? 'active' : ''}" data-id="${escapeHtml(item.id)}">
                   ${item.thumbnail_url
@@ -155,7 +170,7 @@ export async function renderM8ArtStudio(root, data, ctx) {
                     <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.name)}</div>
                     <div style="display:flex;gap:4px;align-items:center;margin-top:2px;">
                       <span class="badge ${cbCls}" style="padding:1px 6px;font-size:10px;">${cbLbl}</span>
-                      <span class="muted" style="font-size:10.5px;">${item._kind === '3d' ? '3D模型' : '2D序列帧'} · ${uniqueAnimCount} 动作</span>
+                      <span class="muted" style="font-size:10.5px;">${item._kind === '3d' ? '3D模型' : '2D序列帧'} · ${uniqueAnimCount} 动作${packTag}</span>
                     </div>
                   </div>
                 </button>`;
@@ -439,10 +454,21 @@ export async function renderM8ArtStudio(root, data, ctx) {
           </div>
         </div>
 
+        ${(item.animation_packs || []).length ? `
+        <div id="three-pack-bar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 6px;padding:8px 10px;background:var(--bg-soft);border-radius:8px;border:1px solid var(--border);">
+          <span class="muted" style="font-size:11.5px;font-weight:700;">动作分类包：</span>
+          ${(item.animations || []).length ? `<button class="pack-tab-btn btn-primary" data-pack-id="__base__" style="padding:3px 9px;font-size:11.5px;">基础核心 (${(item.animations || []).length})</button>` : ''}
+          ${(item.animation_packs || []).map((pk, pi) => `
+            <button class="pack-tab-btn ${!(item.animations || []).length && pi === 0 ? 'btn-primary' : ''}" data-pack-id="${escapeHtml(pk.id)}" title="${escapeHtml(pk.note || '')}" style="padding:3px 9px;font-size:11.5px;">
+              ${escapeHtml(pk.label)}${pk.count ? ` (${pk.count})` : ''}
+            </button>
+          `).join('')}
+        </div>` : ''}
+
         <div class="player-bar">
           <label style="font-size:12px;color:var(--text-muted);font-weight:700;">动作轨道：</label>
-          <input id="three-clip-filter" type="text" class="input-text" style="width:130px;min-width:110px;padding:4px 8px;font-size:12px;display:none;" placeholder="搜动作(如跑步/闪避)..." />
-          <select id="three-clip-sel" class="select-sm" style="min-width:220px;max-width:340px;"></select>
+          <input id="three-clip-filter" type="text" class="input-text" style="width:150px;min-width:120px;padding:4px 8px;font-size:12px;display:none;" placeholder="搜动作(如待机/奔跑/闪避)..." />
+          <select id="three-clip-sel" class="select-sm" style="min-width:240px;max-width:380px;"></select>
           <button id="three-play" class="btn-primary">暂停</button>
           <button id="three-prev">◀ 逐帧</button>
           <button id="three-next">逐帧 ▶</button>
@@ -483,6 +509,8 @@ export async function renderM8ArtStudio(root, data, ctx) {
 
     const loader = new GLTFLoader();
     let activeRoot = null, mixer = null, clips = [], activeAction = null;
+    let baseClips = [], currentPackId = '__base__';
+    const packCache = new Map();
     let playing = true, speed = 1.0, wireframe = false, autoSpin = false, rafId = 0;
     const clock = new THREE.Clock();
 
@@ -492,6 +520,7 @@ export async function renderM8ArtStudio(root, data, ctx) {
     const scrub = host.querySelector('#three-scrub');
     const timeLbl = host.querySelector('#three-time');
     const statusLbl = host.querySelector('#three-status');
+    const packBar = host.querySelector('#three-pack-bar');
 
     function fitCamera(obj) {
       const box = new THREE.Box3().setFromObject(obj);
@@ -518,6 +547,103 @@ export async function renderM8ArtStudio(root, data, ctx) {
       activeAction.paused = !playing;
     }
 
+    let activeLabels = [];
+    function renderClipOptions(q = '', preferIdx = 0) {
+      const ql = q.trim().toLowerCase();
+      const opts = [];
+      clips.forEach((cl, i) => {
+        const lbl = activeLabels[i] || cl.name || `动作 ${i + 1}`;
+        if (!ql || lbl.toLowerCase().includes(ql) || (cl.name || '').toLowerCase().includes(ql)) {
+          opts.push(`<option value="${i}" ${i === preferIdx ? 'selected' : ''}>${escapeHtml(lbl)} (${cl.duration.toFixed(2)}s)</option>`);
+        }
+      });
+      clipSel.innerHTML = opts.length ? opts.join('') : '<option value="">无匹配动作</option>';
+    }
+
+    if (clipFilter) {
+      clipFilter.addEventListener('input', () => {
+        renderClipOptions(clipFilter.value, 0);
+        if (clipSel.value !== '') playClipIndex(Number(clipSel.value));
+      });
+    }
+
+    function bindClipList(newClips, packLabel = '') {
+      clips = newClips || [];
+      const metaByClip = new Map();
+      for (const a of (item.animations || [])) {
+        if (a.clip_name) metaByClip.set(a.clip_name, a);
+        if (a.name) metaByClip.set(a.name, a);
+      }
+      activeLabels = clips.map((cl, i) => {
+        const meta = metaByClip.get(cl.name);
+        return meta?.name || cl.name || `动作 ${i + 1}`;
+      });
+      if (clips.length) {
+        if (!mixer && activeRoot) mixer = new THREE.AnimationMixer(activeRoot);
+        let startIdx = 0;
+        if (initialAnimHint) {
+          const hint = initialAnimHint.toLowerCase();
+          const hit = clips.findIndex((cl, i) =>
+            activeLabels[i].toLowerCase().includes(hint) || (cl.name || '').toLowerCase().includes(hint)
+          );
+          if (hit >= 0) { startIdx = hit; initialAnimHint = null; }
+        }
+        if (clipFilter) {
+          clipFilter.value = '';
+          clipFilter.style.display = clips.length > 8 ? 'inline-block' : 'none';
+        }
+        renderClipOptions('', startIdx);
+        clipSel.disabled = false;
+        playing = true;
+        playBtn.textContent = '暂停';
+        playClipIndex(startIdx);
+        const totalAll = item.total_animation_count || ((baseClips.length) + (item.animation_packs || []).reduce((s, pk) => s + (pk.count || 0), 0));
+        statusLbl.textContent = packLabel
+          ? `已加载 [${packLabel}] · ${clips.length} 条轨道（全角共 ${totalAll} 动作）`
+          : `已加载 · ${clips.length} 条骨骼动作轨道${totalAll > clips.length ? `（全角共 ${totalAll} 动作，可切换下方分类包）` : ''}`;
+      } else {
+        clipSel.innerHTML = '<option>静态 3D 场景 / 构件（支持 360° 自由漫游）</option>';
+        clipSel.disabled = true;
+        timeLbl.textContent = '静态 3D 模型';
+        statusLbl.textContent = '已加载 · 3D 静态场景/模型';
+      }
+    }
+
+    function activateAnimationPack(packId) {
+      if (!activeRoot) return;
+      currentPackId = packId;
+      if (packBar) {
+        packBar.querySelectorAll('.pack-tab-btn').forEach(b => b.classList.toggle('btn-primary', b.dataset.packId === packId));
+      }
+      if (packId === '__base__') {
+        bindClipList(baseClips, '基础核心');
+        return;
+      }
+      const pk = (item.animation_packs || []).find(x => x.id === packId);
+      if (!pk) return;
+      if (packCache.has(packId)) {
+        bindClipList(packCache.get(packId), pk.label);
+        return;
+      }
+      statusLbl.textContent = `正在按需加载动作包「${pk.label}」...`;
+      loader.load(
+        assetUrl(pk.glb_url),
+        agltf => {
+          const pClips = agltf.animations || [];
+          packCache.set(packId, pClips);
+          if (currentPackId === packId) bindClipList(pClips, pk.label);
+        },
+        undefined,
+        err => { statusLbl.textContent = `动作包加载失败：${err.message || err}`; }
+      );
+    }
+
+    if (packBar) {
+      packBar.querySelectorAll('.pack-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => activateAnimationPack(btn.dataset.packId));
+      });
+    }
+
     loader.load(
       assetUrl(item.glb_url),
       gltf => {
@@ -530,61 +656,15 @@ export async function renderM8ArtStudio(root, data, ctx) {
         });
         scene.add(activeRoot);
         fitCamera(activeRoot);
-        clips = gltf.animations || [];
-        if (clips.length) {
-          mixer = new THREE.AnimationMixer(activeRoot);
-          const metaByClip = new Map();
-          for (const a of (item.animations || [])) {
-            if (a.clip_name) metaByClip.set(a.clip_name, a);
-            if (a.name) metaByClip.set(a.name, a);
-          }
-          // Order clips to match curated item.animations order when present
-          const orderIdx = new Map((item.animations || []).map((a, idx) => [a.clip_name || a.name, idx]));
-          clips.sort((a, b) => (orderIdx.get(a.name) ?? 9999) - (orderIdx.get(b.name) ?? 9999));
-
-          const displayLabels = clips.map((cl, i) => {
-            const meta = metaByClip.get(cl.name);
-            return meta?.name || cl.name || `动作 ${i + 1}`;
-          });
-          let startIdx = 0;
-          if (initialAnimHint) {
-            const hint = initialAnimHint.toLowerCase();
-            const hit = clips.findIndex((cl, i) =>
-              displayLabels[i].toLowerCase().includes(hint) || (cl.name || '').toLowerCase().includes(hint)
-            );
-            if (hit >= 0) startIdx = hit;
-            initialAnimHint = null;
-          }
-          const renderClipOptions = (q = '') => {
-            const ql = q.trim().toLowerCase();
-            const curVal = clipSel.value ? Number(clipSel.value) : startIdx;
-            const opts = [];
-            clips.forEach((cl, i) => {
-              const lbl = displayLabels[i];
-              if (!ql || lbl.toLowerCase().includes(ql) || (cl.name || '').toLowerCase().includes(ql)) {
-                opts.push(`<option value="${i}" ${i === curVal ? 'selected' : ''}>${escapeHtml(lbl)} (${cl.duration.toFixed(2)}s)</option>`);
-              }
-            });
-            clipSel.innerHTML = opts.length ? opts.join('') : '<option value="">无匹配动作</option>';
-          };
-          renderClipOptions('');
-          if (clips.length > 10 && clipFilter) {
-            clipFilter.style.display = 'inline-block';
-            clipFilter.addEventListener('input', () => {
-              renderClipOptions(clipFilter.value);
-              if (clipSel.value !== '') playClipIndex(Number(clipSel.value));
-            });
-          }
-          clipSel.disabled = false;
-          playing = true;
-          playBtn.textContent = '暂停';
-          playClipIndex(startIdx);
-          statusLbl.textContent = `已加载 · ${clips.length} 条骨骼动作轨道`;
+        baseClips = (gltf.animations || []).slice();
+        const orderIdx = new Map((item.animations || []).map((a, idx) => [a.clip_name || a.name, idx]));
+        baseClips.sort((a, b) => (orderIdx.get(a.name) ?? 9999) - (orderIdx.get(b.name) ?? 9999));
+        if (baseClips.length) {
+          bindClipList(baseClips, (item.animation_packs || []).length ? '基础核心' : '');
+        } else if ((item.animation_packs || []).length) {
+          activateAnimationPack(item.animation_packs[0].id);
         } else {
-          clipSel.innerHTML = '<option>静态 3D 场景 / 构件（支持 360° 自由漫游）</option>';
-          clipSel.disabled = true;
-          timeLbl.textContent = '静态 3D 模型';
-          statusLbl.textContent = '已加载 · 3D 静态场景/模型';
+          bindClipList([], '');
         }
       },
       undefined,

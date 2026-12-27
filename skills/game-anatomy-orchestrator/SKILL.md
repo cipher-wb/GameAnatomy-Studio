@@ -41,8 +41,8 @@ Stage D  零代码红线校验 & 工作台交付      --> validate_export.py + r
 
 1. **初始化外部游戏包**：运行框架的 `exporters/create_game_export.py --out <export_dir> --id <game_id> --title "<游戏名>" --paradigm <paradigm>` 生成目录骨架与一键启动脚本。
 2. **接入 REA 与引擎适配器**：按 [references/rea-bridge-protocol.md](references/rea-bridge-protocol.md) 识别引擎（Native / Unity / Unreal / Godot），通过 REA 获取底层证据，并将所有代码/公式/复刻方案写入 `<export_dir>/_ai_engineering_vault/`。
-3. **提取视觉与动作资产（M8 强制项 · 零盲猜铁律）**：按 [references/asset-pipeline-guide.md](references/asset-pipeline-guide.md) 转换全量立绘差分/道具/UI/地形/特效至 `media/`；3D 角色、Boss 与标志性场景地形统一转标准 **`.glb`**，2D 角色剥离为 **PNG 序列帧（首选正面朝向）**。**严禁凭数字编号盲猜动作名或朝向**——必须对照动作脚本/状态机绑定并视觉抽检关键帧，主角置顶且禁止截断招式。
-4. **并行填充 10 大纯策划模块**：严格遵循 [references/10-modules-contract.md](references/10-modules-contract.md) 与 [references/narrative-bible-guide.md](references/narrative-bible-guide.md) 产出 `designer_data/m0..m9.json` 与 `dialogue_chunks/*.json`。
+3. **提取视觉与动作资产（M8 强制项 · 零盲猜 × 全对象全量零截断铁律）**：按 [references/asset-pipeline-guide.md](references/asset-pipeline-guide.md) 转换全量立绘差分/道具/UI/地形/特效至 `media/`；3D 主角（含全量待机/走跑跳/轻功/受击/死亡/弹反/处决/全武器与副武器）、全 Boss（含跨形态复用核查与伴生召唤物）、精英敌兵与主要 NPC 统一转标准 **`.glb`**，超 30 动作对象使用 `animation_packs` 分类纯动画流式包实现 100% 零截断；2D 角色剥离为 **PNG 序列帧（首选正面朝向）**。**严禁凭数字编号盲猜动作名或只抽 7~20 条敷衍交差**。
+4. **并行填充 10 大纯策划模块**：严格遵循 [references/10-modules-contract.md](references/10-modules-contract.md) 与 [references/narrative-bible-guide.md](references/narrative-bible-guide.md) 产出 `designer_data/m0..m9.json` 与 `dialogue_chunks/*.json`。**M1 人物关系图连线 `label` 必须直白写明人物关系（如结义挚友、师徒、上下级、死敌、盟友），禁止写抽象事件成语或谜语词**；`graph_hint` 除非经零重叠校验，否则省略交由前端无重叠阵营分舱引擎自动布局。
 5. **自动质检与双形态交付**：运行 `exporters/validate_export.py <export_dir>`（必须 0 Schema 报错且 **0 处代码/地址泄漏**），再运行 `exporters/render_markdown_book.py <export_dir>` 生成纯策划 Markdown 全书，最后启动 `workbench/server/serve.py` 验证浏览器渲染无报错。
 
 ## 黄金 1-Shot 启动模板

@@ -71,9 +71,26 @@
         "properties": {
           "id": { "type": "string" },
           "name": { "type": "string" },
-          "category": { "type": "string", "enum": ["character", "weapon_moveset", "boss", "enemy", "architecture", "terrain", "prop", "vfx"] },
+          "category": { "type": "string", "enum": ["character", "weapon_moveset", "npc", "boss", "enemy", "architecture", "terrain", "prop", "vfx"] },
           "weapon_name": { "type": "string" },
           "weapon_mesh_attached": { "type": "boolean" },
+          "total_animation_count": { "type": "integer" },
+          "animation_packs": {
+            "type": "array",
+            "description": "Optional categorized animation-only GLB packs streamed on demand onto the base mesh skeleton.",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "glb_url"],
+              "properties": {
+                "id": { "type": "string" },
+                "label": { "type": "string" },
+                "glb_url": { "type": "string" },
+                "count": { "type": "integer" },
+                "category": { "type": "string" },
+                "note": { "type": "string" }
+              }
+            }
+          },
           "thumbnail_url": { "type": "string" },
           "glb_url": { "type": "string" },
           "mesh_stats": { "type": "string" },

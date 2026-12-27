@@ -151,7 +151,7 @@ export async function renderM1Narrative(root, data, ctx) {
       });
     }
 
-    // Compute layout coordinates (use graph_hint if provided, otherwise clustered faction circles)
+    // Compute clean, strictly NON-OVERLAPPING faction-compartment layout
     const visibleChars = activeFaction === 'all' ? chars : chars.filter(c => c.faction_id === activeFaction);
     const visSet = new Set(visibleChars.map(c => c.id));
     const nodePos = new Map();
@@ -162,28 +162,111 @@ export async function renderM1Narrative(root, data, ctx) {
       facBuckets.get(c.faction_id).push(c);
     });
     const facKeys = [...facBuckets.keys()];
-    facKeys.forEach((fk, fIdx) => {
-      const list = facBuckets.get(fk);
-      const angleBase = (Math.PI * 2 * fIdx) / Math.max(1, facKeys.length) - Math.PI / 2;
-      const cx = facKeys.length === 1 ? 560 : 560 + Math.cos(angleBase) * 320;
-      const cy = facKeys.length === 1 ? 320 : 320 + Math.sin(angleBase) * 185;
-      const radius = Math.min(145, 55 + list.length * 14);
-      list.forEach((c, i) => {
-        if (c.graph_hint && activeFaction === 'all') {
-          nodePos.set(c.id, { x: c.graph_hint.x, y: c.graph_hint.y });
-        } else {
-          const a = (Math.PI * 2 * i) / Math.max(1, list.length) - Math.PI / 2;
-          nodePos.set(c.id, {
-            x: list.length === 1 ? cx : cx + Math.cos(a) * radius,
-            y: list.length === 1 ? cy : cy + Math.sin(a) * radius,
-          });
-        }
+
+    // Check if authored graph_hint boxes are genuinely overlap-free; otherwise use deterministic compartment layout
+    function hintsAreClean() {
+      if (activeFaction !== 'all' || facKeys.length <= 1) return false;
+      if (!visibleChars.every(c => c.graph_hint && Number.isFinite(c.graph_hint.x) && Number.isFinite(c.graph_hint.y))) return false;
+      const boxes = facKeys.map(fk => {
+        const pts = facBuckets.get(fk).map(c => c.graph_hint);
+        return {
+          minX: Math.min(...pts.map(p => p.x)) - 68, maxX: Math.max(...pts.map(p => p.x)) + 68,
+          minY: Math.min(...pts.map(p => p.y)) - 64, maxY: Math.max(...pts.map(p => p.y)) + 68,
+        };
       });
-    });
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (a.minX < b.maxX + 20 && a.maxX + 20 > b.minX && a.minY < b.maxY + 20 && a.maxY + 20 > b.minY) return false;
+        }
+      }
+      return true;
+    }
+
+    if (hintsAreClean()) {
+      visibleChars.forEach(c => nodePos.set(c.id, { x: c.graph_hint.x, y: c.graph_hint.y }));
+    } else {
+      // Arrange each faction as a clean internal grid compartment, with generous corridors between compartments
+      const CELL_X = 148, CELL_Y = 128, PAD_X = 72, PAD_TOP = 68, PAD_BOT = 64, GAP_X = 88, GAP_Y = 82;
+      const compMeta = facKeys.map(fk => {
+        const list = facBuckets.get(fk);
+        const cols = list.length <= 1 ? 1 : (list.length <= 4 ? 2 : (list.length <= 9 ? 3 : 4));
+        const rows = Math.ceil(list.length / cols);
+        const w = (cols - 1) * CELL_X + PAD_X * 2;
+        const h = (rows - 1) * CELL_Y + PAD_TOP + PAD_BOT;
+        const isCoreProtag = list.some(c => c.role_tier === 'protagonist') && list.length <= 2;
+        return { fk, list, cols, rows, w, h, isCoreProtag };
+      });
+
+      if (compMeta.length === 1) {
+        const m = compMeta[0];
+        m.list.forEach((c, i) => {
+          const col = i % m.cols, row = Math.floor(i / m.cols);
+          nodePos.set(c.id, { x: col * CELL_X, y: row * CELL_Y });
+        });
+      } else {
+        // Place core protagonist faction centered in a dedicated middle row/hub if present, else tidy multi-row grid
+        const core = compMeta.find(m => m.isCoreProtag);
+        const others = compMeta.filter(m => m !== core);
+        const placeCompartment = (m, leftX, topY) => {
+          const startX = leftX + PAD_X;
+          const startY = topY + PAD_TOP;
+          m.list.forEach((c, i) => {
+            const row = Math.floor(i / m.cols);
+            const rowItems = Math.min(m.cols, m.list.length - row * m.cols);
+            const col = i % m.cols;
+            const rowOffset = ((m.cols - rowItems) * CELL_X) / 2;
+            nodePos.set(c.id, { x: startX + rowOffset + col * CELL_X, y: startY + row * CELL_Y });
+          });
+        };
+
+        const topRow = others.slice(0, Math.ceil(others.length / 2));
+        const botRow = others.slice(Math.ceil(others.length / 2));
+
+        const topW = topRow.reduce((s, m) => s + m.w, 0) + Math.max(0, topRow.length - 1) * GAP_X;
+        const botW = botRow.reduce((s, m) => s + m.w, 0) + Math.max(0, botRow.length - 1) * GAP_X;
+        const maxRowW = Math.max(topW, botW, core ? core.w : 0);
+
+        const topH = topRow.reduce((mx, m) => Math.max(mx, m.h), 0);
+        let curX = (maxRowW - topW) / 2;
+        topRow.forEach(m => {
+          placeCompartment(m, curX, topH - m.h);
+          curX += m.w + GAP_X;
+        });
+
+        let nextY = topH + GAP_Y;
+        if (core) {
+          placeCompartment(core, (maxRowW - core.w) / 2, nextY);
+          nextY += core.h + GAP_Y;
+        }
+
+        curX = (maxRowW - botW) / 2;
+        botRow.forEach(m => {
+          placeCompartment(m, curX, nextY);
+          curX += m.w + GAP_X;
+        });
+      }
+    }
 
     let panX = 0, panY = 0, scale = 1;
-    let draggingCanvas = false, dragNodeId = null, lastPt = { x: 0, y: 0 };
+    let draggingCanvas = false, dragNodeId = null, hoveredRelId = null, lastPt = { x: 0, y: 0 };
     const svg = stage.querySelector('#rel-svg');
+
+    function fitGraphToViewport() {
+      const pts = [...nodePos.values()];
+      if (!pts.length) { panX = 0; panY = 0; scale = 1; return; }
+      const minX = Math.min(...pts.map(p => p.x)) - 95;
+      const maxX = Math.max(...pts.map(p => p.x)) + 95;
+      const minY = Math.min(...pts.map(p => p.y)) - 85;
+      const maxY = Math.max(...pts.map(p => p.y)) + 90;
+      const gw = Math.max(200, maxX - minX);
+      const gh = Math.max(200, maxY - minY);
+      const pad = 28;
+      scale = Math.min((1120 - pad * 2) / gw, (640 - pad * 2) / gh, 1.12);
+      panX = (1120 - gw * scale) / 2 - minX * scale;
+      panY = (640 - gh * scale) / 2 - minY * scale;
+    }
+    fitGraphToViewport();
 
     function resolveRelForPhase(r) {
       const pid = phases[activePhaseIdx]?.id;
@@ -223,25 +306,32 @@ export async function renderM1Narrative(root, data, ctx) {
         </defs>
       `;
 
-      // Faction soft background zones
+      // Faction soft background zones (cleanly padded around each compartment)
       const factionZones = facKeys.map(fk => {
         const pts = facBuckets.get(fk).map(c => nodePos.get(c.id));
         const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-        const minX = Math.min(...xs) - 70, maxX = Math.max(...xs) + 70;
-        const minY = Math.min(...ys) - 62, maxY = Math.max(...ys) + 66;
+        const minX = Math.min(...xs) - 66, maxX = Math.max(...xs) + 66;
+        const minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 66;
         const f = factionMap[fk] || { name: fk, color: '#64748b' };
         return `
           <g class="faction-zone">
-            <rect x="${minX}" y="${minY}" width="${maxX - minX}" height="${maxY - minY}" rx="22"
-              fill="${escapeHtml(f.color)}" fill-opacity="0.07" stroke="${escapeHtml(f.color)}" stroke-opacity="0.30" stroke-dasharray="6 4" />
-            <text x="${minX + 14}" y="${minY + 20}" fill="${escapeHtml(f.color)}" font-size="12" font-weight="700">${escapeHtml(f.name)}</text>
+            <rect x="${minX}" y="${minY}" width="${maxX - minX}" height="${maxY - minY}" rx="18"
+              fill="${escapeHtml(f.color)}" fill-opacity="0.07" stroke="${escapeHtml(f.color)}" stroke-opacity="0.34" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="${minX + 14}" y="${minY + 20}" fill="${escapeHtml(f.color)}" font-size="13" font-weight="800">${escapeHtml(f.name)}</text>
           </g>
         `;
       }).join('');
 
-      // Curved edges with centered label pills
+      // Curved edges: highlight selected character's edges cleanly with staggered label pills so labels never pile up
       const pairCount = new Map();
-      const edgesHtml = visRels.map(r => {
+      const placedLabels = [];
+      // Render dimmed edges first, highlighted edges on top so active pills stay crisp
+      const orderedRels = visRels.slice().sort((a, b) => {
+        const ha = (!selectedCharId || a.from_id === selectedCharId || a.to_id === selectedCharId || a.id === hoveredRelId) ? 1 : 0;
+        const hb = (!selectedCharId || b.from_id === selectedCharId || b.to_id === selectedCharId || b.id === hoveredRelId) ? 1 : 0;
+        return ha - hb;
+      });
+      const edgesHtml = orderedRels.map((r, rIdx) => {
         const p1 = nodePos.get(r.from_id);
         const p2 = nodePos.get(r.to_id);
         const pairKey = [r.from_id, r.to_id].sort().join('::');
@@ -251,28 +341,41 @@ export async function renderM1Narrative(root, data, ctx) {
         const dx = p2.x - p1.x, dy = p2.y - p1.y;
         const dist = Math.hypot(dx, dy) || 1;
         const nx = -dy / dist, ny = dx / dist;
-        const bend = idx === 0 ? 18 : (idx % 2 === 1 ? -34 : 46);
+        const bend = idx === 0 ? ((rIdx % 2 === 0 ? 1 : -1) * Math.min(36, dist * 0.08)) : (idx % 2 === 1 ? -42 : 50);
         const mx = (p1.x + p2.x) / 2 + nx * bend;
         const my = (p1.y + p2.y) / 2 + ny * bend;
 
-        // Shorten endpoints so arrows touch circle perimeter (r=32)
-        const sx = p1.x + (dx / dist) * 32, sy = p1.y + (dy / dist) * 32;
-        const ex = p2.x - (dx / dist) * 32, ey = p2.y - (dy / dist) * 32;
+        const sx = p1.x + (dx / dist) * 34, sy = p1.y + (dy / dist) * 34;
+        const ex = p2.x - (dx / dist) * 34, ey = p2.y - (dy / dist) * 34;
         const col = REL_COLORS[r.relation_type] || '#94a3b8';
-        const isHi = !selectedCharId || r.from_id === selectedCharId || r.to_id === selectedCharId;
-        const op = isHi ? 0.95 : 0.16;
-        const labelW = Math.max(46, r.label.length * 11 + 14);
-        const lx = 0.25 * sx + 0.5 * mx + 0.25 * ex;
-        const ly = 0.25 * sy + 0.5 * my + 0.25 * ey;
+        const isHi = !selectedCharId || r.from_id === selectedCharId || r.to_id === selectedCharId || r.id === hoveredRelId;
+        const op = isHi ? 0.96 : 0.14;
+        const labelW = Math.max(54, r.label.length * 11.5 + 16);
 
+        // Pick a non-overlapping point t along quadratic curve for the pill label
+        let lx = 0.25 * sx + 0.5 * mx + 0.25 * ex;
+        let ly = 0.25 * sy + 0.5 * my + 0.25 * ey;
+        if (isHi) {
+          for (const t of [0.5, 0.36, 0.64, 0.28, 0.72]) {
+            const cx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * mx + t * t * ex;
+            const cy = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * my + t * t * ey;
+            const clash = placedLabels.some(pl => Math.abs(pl.x - cx) < (pl.w + labelW) * 0.48 && Math.abs(pl.y - cy) < 23);
+            if (!clash) { lx = cx; ly = cy; break; }
+          }
+          placedLabels.push({ x: lx, y: ly, w: labelW });
+        }
+
+        const showPill = isHi;
         return `
-          <g opacity="${op}" data-rel="${escapeHtml(r.id)}">
-            <path d="M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}" fill="none" stroke="${col}" stroke-width="${isHi ? 2.4 : 1.4}"
+          <g class="rel-edge" opacity="${op}" data-rel="${escapeHtml(r.id)}" style="cursor:pointer;">
+            <path d="M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}" fill="none" stroke="${col}" stroke-width="${isHi ? 2.4 : 1.3}"
               marker-end="url(#arr-${r.relation_type in REL_COLORS ? r.relation_type : 'ally'})"
               ${r.bidirectional ? `marker-start="url(#arr-${r.relation_type in REL_COLORS ? r.relation_type : 'ally'})"` : ''} />
-            <rect x="${lx - labelW / 2}" y="${ly - 10}" width="${labelW}" height="20" rx="10"
-              fill="#111622" stroke="${col}" stroke-width="1" />
-            <text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="600">${escapeHtml(r.label)}</text>
+            ${showPill ? `
+              <rect x="${lx - labelW / 2}" y="${ly - 11}" width="${labelW}" height="22" rx="11"
+                fill="#0f1522" stroke="${col}" stroke-width="1.2" />
+              <text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">${escapeHtml(r.label)}</text>
+            ` : ''}
           </g>
         `;
       }).join('');
@@ -285,15 +388,16 @@ export async function renderM1Narrative(root, data, ctx) {
         const isDim = selectedCharId && !neighbors.has(c.id);
         const initials = (c.name || '?').slice(0, 2);
         const imgUrl = c.avatar_url ? assetUrl(c.avatar_url) : '';
+        const nameW = Math.max(82, c.name.length * 12 + 16);
         return `
-          <g class="rel-node" data-cid="${escapeHtml(c.id)}" transform="translate(${p.x}, ${p.y})" opacity="${isDim ? 0.25 : 1}" style="cursor:pointer;">
-            ${isSel ? `<circle cx="0" cy="0" r="35" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="5 3" />` : ''}
+          <g class="rel-node" data-cid="${escapeHtml(c.id)}" transform="translate(${p.x}, ${p.y})" opacity="${isDim ? 0.30 : 1}" style="cursor:pointer;">
+            ${isSel ? `<circle cx="0" cy="0" r="36" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="5 3" />` : ''}
             <circle cx="0" cy="0" r="30" fill="#1c222e" stroke="${escapeHtml(f.color)}" stroke-width="${isSel ? 3.5 : 2.5}" />
             ${imgUrl
               ? `<image href="${escapeHtml(imgUrl)}" x="-28" y="-28" width="56" height="56" preserveAspectRatio="xMidYMin slice" clip-path="url(#clip-${escapeHtml(c.id)})" />`
               : `<text x="0" y="6" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="700">${escapeHtml(initials)}</text>`}
-            <rect x="-42" y="33" width="84" height="20" rx="6" fill="rgba(15,18,24,0.88)" stroke="${isSel ? '#f59e0b' : 'rgba(255,255,255,0.14)'}" />
-            <text x="0" y="47" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">${escapeHtml(c.name)}</text>
+            <rect x="${-nameW / 2}" y="34" width="${nameW}" height="21" rx="6" fill="rgba(15,18,24,0.92)" stroke="${isSel ? '#f59e0b' : 'rgba(255,255,255,0.18)'}" />
+            <text x="0" y="48.5" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">${escapeHtml(c.name)}</text>
           </g>
         `;
       }).join('');
@@ -309,6 +413,10 @@ export async function renderM1Narrative(root, data, ctx) {
           drawGraphSvg();
           renderSelectedCharPanel();
         });
+      });
+      svg.querySelectorAll('.rel-edge').forEach(g => {
+        g.addEventListener('mouseenter', () => { if (hoveredRelId !== g.dataset.rel) { hoveredRelId = g.dataset.rel; drawGraphSvg(); } });
+        g.addEventListener('mouseleave', () => { if (hoveredRelId === g.dataset.rel) { hoveredRelId = null; drawGraphSvg(); } });
       });
     }
 
@@ -348,7 +456,7 @@ export async function renderM1Narrative(root, data, ctx) {
 
     stage.querySelector('#rel-zoom-in').onclick = () => { scale = Math.min(2.4, scale * 1.18); drawGraphSvg(); };
     stage.querySelector('#rel-zoom-out').onclick = () => { scale = Math.max(0.45, scale * 0.84); drawGraphSvg(); };
-    stage.querySelector('#rel-reset').onclick = () => { panX = 0; panY = 0; scale = 1; drawGraphSvg(); };
+    stage.querySelector('#rel-reset').onclick = () => { fitGraphToViewport(); drawGraphSvg(); };
 
     function renderSelectedCharPanel() {
       const panel = stage.querySelector('#rel-char-panel');
