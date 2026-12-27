@@ -13,6 +13,7 @@ import { GLTFLoader } from 'three/loaders/GLTFLoader';
 const CAT_GROUPS = [
   ['all', '全部资产'],
   ['protagonist', '主角'],
+  ['weapon_moveset', '兵器模组'],
   ['npc', '主要 NPC'],
   ['boss', '全部 Boss'],
   ['terrain', '3D 场景与建筑'],
@@ -21,6 +22,7 @@ const CAT_GROUPS = [
 
 const CAT_BADGE = {
   protagonist: ['主角', 'badge-accent'],
+  weapon_moveset: ['兵器模组', 'badge-blue'],
   npc: ['NPC', 'badge-green'],
   boss: ['Boss', 'badge-rose'],
   character: ['3D角色', 'badge-accent'],
@@ -37,8 +39,8 @@ export async function renderM8ArtStudio(root, data, ctx) {
   const chars3d = (data.characters_3d || []).map(x => ({ ...x, _kind: '3d' }));
   const galleries = data.galleries || {};
 
-  // Unified roster: Protagonist ALWAYS pinned at top, then NPCs, then ALL Bosses (2D+3D), then 3D Scenes/Buildings/Props/VFX
-  const ORDER_WEIGHT = { protagonist: 0, character: 1, npc: 2, boss: 3, enemy: 4, terrain: 5, architecture: 6, prop: 7, vfx: 8 };
+  // Unified roster: Protagonist ALWAYS pinned at top, then Weapon Movesets, then NPCs, then ALL Bosses (2D+3D), then 3D Scenes/Buildings/Props/VFX
+  const ORDER_WEIGHT = { protagonist: 0, character: 1, weapon_moveset: 2, npc: 3, boss: 4, enemy: 5, terrain: 6, architecture: 7, prop: 8, vfx: 9 };
   const unifiedRoster = [...chars2d, ...chars3d].sort((a, b) => {
     const wa = ORDER_WEIGHT[a.category] ?? 9;
     const wb = ORDER_WEIGHT[b.category] ?? 9;
@@ -133,9 +135,10 @@ export async function renderM8ArtStudio(root, data, ctx) {
         <div class="card" style="padding:12px;">
           <input id="m8-search" class="input-text" style="width:100%;min-width:0;margin-bottom:8px;" placeholder="搜主角、Boss、动作名或 3D 场景..." value="${escapeHtml(rosterQuery)}" />
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;">
-            ${CAT_GROUPS.map(([k, lbl]) => `
-              <button class="u-cat-btn ${catFilter === k ? 'btn-primary' : ''}" data-cat="${k}" style="padding:4px 8px;font-size:11px;">${lbl}</button>
-            `).join('')}
+            ${CAT_GROUPS.filter(([k]) => k !== 'weapon_moveset' || unifiedRoster.some(x => x.category === 'weapon_moveset')).map(([k, lbl]) => {
+              const cnt = k === 'weapon_moveset' ? ` (${unifiedRoster.filter(x => x.category === 'weapon_moveset').length})` : '';
+              return `<button class="u-cat-btn ${catFilter === k ? 'btn-primary' : ''}" data-cat="${k}" style="padding:4px 8px;font-size:11px;">${lbl}${cnt}</button>`;
+            }).join('')}
           </div>
           <div id="unified-list" class="roster-list" style="max-height:70vh;">
             ${filtered.map(item => {

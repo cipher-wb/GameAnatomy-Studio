@@ -38,7 +38,7 @@
           "id": { "type": "string" },
           "name": { "type": "string" },
           "subtitle": { "type": "string" },
-          "category": { "type": "string", "enum": ["playable_hero", "party_member", "boss", "elite_enemy", "regular_enemy"] },
+          "category": { "type": "string", "enum": ["playable_hero", "hero_weapon_moveset", "party_member", "boss", "elite_enemy", "regular_enemy"] },
           "chapter_or_location": { "type": "string" },
           "avatar_url": { "type": "string" },
           "linked_3d_id": { "type": "string" },

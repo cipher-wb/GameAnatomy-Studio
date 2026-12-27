@@ -7,6 +7,7 @@
 
 const CAT_CN = {
   playable_hero: '主角',
+  hero_weapon_moveset: '兵器模组',
   party_member: '小队同伴',
   boss: 'Boss',
   elite_enemy: '精英怪',
@@ -75,7 +76,12 @@ export async function renderM5Combat(root, data, ctx) {
           <div class="card" style="padding:12px;">
             <input id="m5-search" class="input-text" style="width:100%;min-width:0;margin-bottom:8px;" placeholder="搜角色、Boss 或技能名..." value="${escapeHtml(query)}" />
             <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">
-              ${[['all', '全部'], ['playable_hero', '主角'], ['boss', 'Boss']].map(([k, v]) => `
+              ${[
+                ['all', `全部 (${combatants.length})`],
+                ['playable_hero', '主角'],
+                ...(combatants.some(x => x.category === 'hero_weapon_moveset') ? [['hero_weapon_moveset', `兵器模组 (${combatants.filter(x => x.category === 'hero_weapon_moveset').length})`]] : []),
+                ['boss', `Boss (${combatants.filter(x => x.category === 'boss').length})`],
+              ].map(([k, v]) => `
                 <button class="m5-cat-btn ${filterCat === k ? 'btn-primary' : ''}" data-cat="${k}" style="padding:4px 9px;font-size:11.5px;">${v}</button>
               `).join('')}
             </div>

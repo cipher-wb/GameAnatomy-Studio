@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -69,6 +70,86 @@ def _collect_media_refs(obj: object, refs: set[str]) -> None:
     elif isinstance(obj, list):
         for item in obj:
             _collect_media_refs(item, refs)
+
+
+def _inspect_glb_quick(glb_path: Path) -> dict:
+    """Read glTF 2.0 GLB binary header for fast animation count & skin joint budget checks."""
+    data = glb_path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        return {"valid": False, "anims": 0, "skin_joints": 0, "size_kb": 0}
+    jlen = struct.unpack("<I", data[12:16])[0]
+    j = json.loads(data[20 : 20 + jlen].decode("utf-8"))
+    skin_joints = sum(len(s.get("joints", [])) for s in j.get("skins", []))
+    return {
+        "valid": True,
+        "anims": len(j.get("animations", [])),
+        "skin_joints": skin_joints,
+        "size_kb": len(data) // 1024,
+    }
+
+
+def _validate_moveset_coverage(export_dir: Path, m5_data: dict | None, m8_data: dict | None, errors: list[str], warnings: list[str]) -> None:
+    """Enforce multi-weapon / multi-stance moveset completeness gate when weapon_moveset_inventory.json exists."""
+    inv_path = export_dir / "_ai_engineering_vault" / "datasets" / "weapon_moveset_inventory.json"
+    if not inv_path.exists():
+        return
+    inv = json.loads(inv_path.read_text(encoding="utf-8-sig"))
+    expected = inv.get("expected_movesets") or []
+    if not expected:
+        return
+
+    min_cov = float(inv.get("min_coverage_ratio", 0.90))
+    m5_combatants = (m5_data or {}).get("combatants", [])
+    m8_chars = (m8_data or {}).get("characters_3d", [])
+
+    m5_by_id = {c.get("id", ""): c for c in m5_combatants}
+    m8_by_id = {c.get("id", ""): c for c in m8_chars}
+
+    m5_hit, m8_hit = 0, 0
+    m5_missing, m8_missing = [], []
+    for item in expected:
+        mid = item["id"]
+        name = item.get("name", mid)
+        min_skills = int(item.get("min_skills", 4))
+        min_anims = int(item.get("min_anims", 6))
+        require_mesh = bool(item.get("require_weapon_mesh", True))
+
+        c5 = m5_by_id.get(mid) or next((c for c in m5_combatants if name in c.get("name", "")), None)
+        if c5 and len(c5.get("skills", [])) >= min_skills:
+            m5_hit += 1
+        else:
+            m5_missing.append(f"{name}({mid})")
+
+        c8 = m8_by_id.get(mid) or next((c for c in m8_chars if name in c.get("name", "")), None)
+        if c8:
+            glb_rel = c8.get("glb_url", "")
+            glb_fp = export_dir / glb_rel if glb_rel else None
+            if glb_fp and glb_fp.exists():
+                info = _inspect_glb_quick(glb_fp)
+                if info["valid"] and info["anims"] >= min_anims:
+                    m8_hit += 1
+                else:
+                    m8_missing.append(f"{name}(anims={info['anims']}<{min_anims})")
+                if info["skin_joints"] > 1800:
+                    warnings.append(f"[3D BLOAT] {glb_rel}: {info['skin_joints']} skin joints (>1800; merge skins & prune facial/static bones)")
+                if require_mesh and c8.get("category") == "weapon_moveset" and c8.get("weapon_mesh_attached") is False:
+                    errors.append(f"[MOVESET GATE] {mid} ({name}) missing attached 3D weapon mesh in M8 GLB")
+            else:
+                m8_missing.append(f"{name}(missing GLB)")
+        else:
+            m8_missing.append(f"{name}({mid})")
+
+    cov5 = m5_hit / len(expected)
+    cov8 = m8_hit / len(expected)
+    if cov5 < min_cov:
+        errors.append(f"[MOVESET GATE] M5 weapon moveset coverage {m5_hit}/{len(expected)} ({cov5:.0%}) < {min_cov:.0%}; missing/thin: {m5_missing[:10]}")
+    else:
+        print(f"[PASS] M5 weapon moveset coverage: {m5_hit}/{len(expected)} ({cov5:.0%})")
+
+    if cov8 < min_cov:
+        errors.append(f"[MOVESET GATE] M8 3D weapon moveset coverage {m8_hit}/{len(expected)} ({cov8:.0%}) < {min_cov:.0%}; missing/thin: {m8_missing[:10]}")
+    else:
+        print(f"[PASS] M8 3D weapon moveset coverage: {m8_hit}/{len(expected)} ({cov8:.0%})")
 
 
 def validate_export(export_dir: Path) -> int:
@@ -144,6 +225,13 @@ def validate_export(export_dir: Path) -> int:
         errors.append(f"Missing or empty media files ({len(missing_media)}): {missing_media[:10]}")
     else:
         print(f"[PASS] Media integrity: {len(media_refs)} referenced media assets verified on disk")
+
+    # Validate multi-weapon / multi-stance moveset completeness gate (if inventory exists)
+    m5_p = export_dir / "designer_data" / "m5_combat_skills.json"
+    m8_p = export_dir / "designer_data" / "m8_art_animation.json"
+    m5_obj = json.loads(m5_p.read_text(encoding="utf-8")) if m5_p.exists() else None
+    m8_obj = json.loads(m8_p.read_text(encoding="utf-8")) if m8_p.exists() else None
+    _validate_moveset_coverage(export_dir, m5_obj, m8_obj, errors, warnings)
 
     # Scan markdown_book for zero-code purity
     md_dir = export_dir / "markdown_book"

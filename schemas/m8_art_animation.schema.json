@@ -71,7 +71,9 @@
         "properties": {
           "id": { "type": "string" },
           "name": { "type": "string" },
-          "category": { "type": "string", "enum": ["character", "boss", "enemy", "architecture", "terrain", "prop", "vfx"] },
+          "category": { "type": "string", "enum": ["character", "weapon_moveset", "boss", "enemy", "architecture", "terrain", "prop", "vfx"] },
+          "weapon_name": { "type": "string" },
+          "weapon_mesh_attached": { "type": "boolean" },
           "thumbnail_url": { "type": "string" },
           "glb_url": { "type": "string" },
           "mesh_stats": { "type": "string" },
