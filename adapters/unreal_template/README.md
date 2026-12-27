@@ -39,3 +39,18 @@ blender -b -P adapters/common/blender_ueformat_pro.py -- `
 ```
 
 Once `<EXPORT>/vfx_prefabs/vfx_studio_catalog.json` is generated, the GameAnatomy-Studio M8 workbench automatically displays the **「打开 3D 实时特效与刀光预制体预览台 ↗」** button pointing to the built-in universal `/vfx_studio.html?game=<game_id>` studio, and every `<EXPORT>/vfx_prefabs/<id>/` folder is self-contained for direct reuse in UE5 Niagara or Unity VFX/Shader Graph.
+
+### 4. UE5 High-Fidelity Character & MetaHuman LookDev Rules (Zero-Hole Cloth, True Face & Hair)
+UE5 AAA titles heavily rely on Material Layers (`MAI_Cloth`, `MAI_Skin`, `MAI_Equipment_Mask`), `MA_HairSheet`, `MA_EyeRefractive`, and MetaHuman multi-part `SkinParts` + Chaos Cloth (`CA_*`). Generic glTF exporters break all five unless these exact safeguards are enforced:
+1. **Never Inherit Template Placeholder Alpha Masks (`Zero-Hole Cloth Rule`)**:
+   - Parent templates such as `MAI_Cloth` commonly bind engine test textures (`/Engine/.../Plane002AlphaMap`, `GreyPlaceholder`, `Placeholder_Mask_VT`) to `OpacityMask` behind a disabled static switch. Always blacklist `/Engine/`, `Placeholder*`, `Plane002AlphaMap`, `MaterialIcon_*`, and `AkashaEffects/.../Hair/alpha`.
+   - Solid cloth, armor, and skin instances without an explicit child-level non-placeholder alpha texture **must export as `AlphaMode.OPAQUE`**, preventing 50%+ cloth/leg punch-through holes. Also skip unbound/physics proxy sections (`Material == null`, `/Engine/EngineMaterials/WorldGridMaterial` on `*_sim` cloth proxies) and MetaHuman eye shadow shells (`EyeOcclusion`, `LacrimalFluid`).
+2. **Detect & Crop `2:1` Dual-State Merged Head Textures (`HeadMerged` / `HealthPercentage`)**:
+   - Many UE5 titles pack clean (healthy) and injured/bloodied facial textures side-by-side in a `2:1` atlas (`Width == 2 * Height`, e.g., `HeadMerged/T_*_Head_D` & `_N`). Exporting the raw `2:1` image onto `[0..1]` UV squeezes two faces onto one head! Auto-crop the left half `[0 .. W/2]` for both BaseColor and Normal.
+3. **Hair, Eyebrow & Eyelash Cards (`MA_HairSheet` Dyeing + `1:1` Sibling Alpha + Density Compensation)**:
+   - Prefer `Alpha(NoVT)` over placeholder `Alpha`. When a hair instance uses a grayscale `Diffuse` (`*_BC`) with a placeholder `Alpha`, resolve the `1:1` UV-aligned sibling `*_Alpha` / `*_Alpha_NonVT` in the same texture folder, apply power-curve density compensation (`alpha^0.48`, `alphaCutoff ~0.22`) to replace UE5's `DensityOffsetPower` + Dithered TAA, and dye the grayscale strands using the instance's `RootColor` / `TipColor` (linear→sRGB) + `Root` gradient map so black hair stays lush and deep instead of thinning or turning grey.
+4. **MetaHuman Refractive Eyes & Complete Appearance Assembly**:
+   - For `MA_EyeRefractive` materials (`IrisBaseColor`, `ScleraBaseColor`, `IrisUVRadius`), composite the iris cleanly centered at `(0.5, 0.5)` onto the sclera texture with low roughness (`~0.08`) instead of leaving eyeballs untextured.
+   - Always cross-check the game's appearance/outfit DataTable (e.g., `DT_*AppearanceTable`) so every exported skin includes **all** official components: body, Chaos Cloth `*_render` outer robes/skirts/capes, **neck scarf**, **head**, **eyebrow/eyelash cards (`*BrowLashCard*`)**, hair, and hairband.
+5. **Part-Weighted LOD Budgets (Never Drop Hero Head/Hair to Distant LOD4)**:
+   - Dividing a low total triangle budget evenly across 7–9 parts crushes `Head` and `Hair` down to 5K-tri distant `LOD4`. Always weight budgets by part importance (Head `38K–50K` LOD1/2, Hair `26K–42K` LOD2/3, outer cloths/scarf/brow-lash full `LOD0`), and pair with GameAnatomy-Studio's built-in offline **Studio PMREM IBL + ACESFilmic Tone Mapping** in `m8_art_studio.js`.

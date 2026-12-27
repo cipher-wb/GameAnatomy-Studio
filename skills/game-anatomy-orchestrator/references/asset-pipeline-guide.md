@@ -37,10 +37,12 @@ exports/<game>/media/
       - 严禁只按武器切分而遗漏主角基础动作（待机、行走、奔跑、冲刺、启停转向、跳跃滞空、闪避翻滚、轻功攀爬、八向受击、死亡、处决、全部副武器/影武），也严禁对 Boss / 精英 / 敌兵 / NPC 仅抽样 5~10 条敷衍交差！
       - 对多阶段 Boss（如一阶段与二阶段变身态），必须核查其 `AnimMontage` / `Ability` / `AnimBP` 是否**跨目录复用了基础形态的移动、待机或受击动作**，并在导出时通过同源骨骼名映射完整归档；伴生召唤物（如巨龙、分身、独立机关）须单列 3D 模型导出。
       - 为兼顾**全游戏数千至上万条动作 100% 零截断覆盖**与浏览器秒开流畅度，单实体动作超过 30 条时统一采用 **「1 份轻量化基础网格 GLB（默认首包必须精选待机/行走/奔跑/冲刺/跳跃/爬梯/闪避/弹反等最常用基础动作，严禁放一堆受击充数）+ 若干分类纯动画包 (`media/models_3d/animpacks/*.glb`，含 `clip_names[]` 支持前端跨包全局搜索直达)」**，前端按需流式加载并自动支持分类包切换与跨包关键词搜索。
-    - **主角全部换装皮肤 × UE5 外袍布料渲染件 × Material Layer 0 PBR 皮肤识别铁律**：
-      - 必须核查外观/时装表（如 `DT_PBZAppearanceTable` / `DT_Skin` / `DT_Costume`），将主角全部可解锁正式皮肤套装逐套导出为独立 3D 模型并共享主角全部流式动画包；
-      - 遇到 UE5 Chaos Cloth（`CA_*`）外袍/披风/裙摆时，绝不可只导打底内衬 `*_Body_Simple` 充当成品角色，必须合入同目录对应的 `*_render` / `*_RenderMesh` 骨骼渲染部件；
-      - 遇到 UE5 Material Layers（`MAI_Skin` / `MAI_Cloth` / `EMaterialParameterAssociation::LayerParameter`）时，必须优先递归提取 `Index <= 0`（Layer 0 基础层）的 `Albedo`/`Basecolor`、`Normal` 与 `Mix/ARM` 贴图，防止 `Layer 1` 细节噪波或溶解遮罩覆盖皮肤与服饰底色。
+    - **主角全部换装皮肤 × UE5 外袍布料渲染件 × 100% 实机级外观还原铁律（防镂空 / 真人脸 / 真发色 / 影棚 IBL）**：
+      - 必须核查外观/时装表（如 `DT_PBZAppearanceTable` / `DT_Skin` / `DT_Costume`），将主角全部可解锁正式皮肤套装逐套导出为独立 3D 模型并共享主角全部流式动画包；每套皮肤必须补全官方表中的**全部组件**（内衬素体 + Chaos Cloth `*_render` 外袍/长裙/披风 + **围巾护领 `Scarf`** + 头部 + **眉毛睫毛片 `BrowLashCard`** + 头发 + 发饰），并自动过滤无材质绑定或绑定 `/Engine/EngineMaterials/WorldGridMaterial` 的 `*_sim` 纯物理模拟代理片，以及 WebGL 中易发灰遮挡眼球的 `EyeOcclusion`/`LacrimalFluid` 辅助阴影壳；
+      - **严禁衣物镂空（零破洞红线）**：解析 UE5 Material Layers（`MAI_Cloth` / `MAI_Skin` / `MAI_Equipment_Mask`）时，必须屏蔽 `/Engine/`、`Placeholder*`、`Plane002AlphaMap`、`MaterialIcon_*` 等父模板占位遮罩贴图；凡实体衣物/甲片/皮肤子材质未显式绑定专用非占位 Alpha 时，**强制导出为 `AlphaMode.OPAQUE`**，彻底根除继承父模板占位图导致裤子/衣摆镂空 50% 的恶性失真；
+      - **人脸 2:1 双状态合并图自动裁切 + 写实皮肤/眼球还原**：遇到 `HeadMerged` / `HealthPercentage` 类的 2:1 横向双状态脸图（左健康/右重伤），必须对 BaseColor 与 Normal 同步裁取左半 `[0..W/2]` 健康高清单脸，杜绝两张脸挤成畸形脸；对无 `ARM` 的皮肤材质使用自然皮肤粗糙度（`~0.46`）或同目录 `*_Head_*_ARM`，严禁回退 `0.92` 干灰蜡像；对 `MA_EyeRefractive` 眼球材质自动将 `IrisBaseColor` 按 `IrisUVRadius` 合成于 `ScleraBaseColor` 中心（粗糙度 `~0.08`）；
+      - **发丝/眉毛/睫毛真实 Alpha、增密补偿与 `RootColor/TipColor` 染发**：优先采用 `Alpha(NoVT)`，遇到占位 `Hair/alpha` 时自动按同目录同前缀匹配 1:1 UV 对齐的 `*_Alpha` / `*_Alpha_NonVT`，并对发丝 Alpha 施加幂次增密补偿（如 `alpha^0.48` + `alphaCutoff≈0.22`）替代 UE5 `DensityOffsetPower` + Dithered TAA 防止 WebGL 下发丝被裁稀变秃，再依据 `RootColor` / `TipColor`（线性转 sRGB）对灰度发片贴图着色，杜绝乌黑长发发白发灰；
+      - **部位加权 LOD 保底（绝不把人脸和头发砍成 LOD4 糊模）**：主角与核心人物导出时按部位加权分配预算（头部保底 LOD1/LOD2 `38K–50K` 面、头发保底 LOD2/LOD3 `26K–42K` 面、外袍/围巾/眉睫保持全量 `LOD0`），并与 M8 前端内置纯离线 **Studio PMREM IBL 环境反射 + ACESFilmic 色调映射 + 一键面部特写与光照预设** 配合，完成后必须视觉截图肉眼核验「零镂空、人脸还原、发色自然、布料与金属有 PBR 光泽」。
     - 同时专项排查并导出主角通用移动/轻功/弹反包、副武器/影之武装动作包，以及全部动物化形与可操控变身形态，并将全量原始动作清单落盘至 `_ai_engineering_vault/datasets/`。
   - **真实 FPS 校准与二进制时长核验（严防 2× 慢动作）**：使用 `adapters/common/blender_ueformat_pro.py` 读取每条 `.ueanim` 元数据的真实 `frames_per_second`（24/30/60/120fps）并统一归一化到 60fps 基准轴；导出后**必跑** `adapters/common/glb_fps_audit.py <export_dir>/media/models_3d` 校验每条轨道的二进制真实秒数，杜绝 60fps 动画按 30fps 导出导致播放速度慢一半的畸变；
   - 除 Boss 本体外，还应尽量导出具代表性的**标志性城镇/城堡/Boss 战舞台 3D 地形模型**供策划审查空间尺度与动线；

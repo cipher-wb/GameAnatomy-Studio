@@ -97,7 +97,7 @@ def make_handler(registry: GameRegistry):
             self.end_headers()
             self.wfile.write(raw)
 
-        def _send_file(self, path: Path) -> None:
+        def _send_file(self, path: Path, head_only: bool = False) -> None:
             if not path.exists() or not path.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
@@ -109,7 +109,7 @@ def make_handler(registry: GameRegistry):
 
             fsize = path.stat().st_size
             range_hdr = self.headers.get("Range")
-            if range_hdr and range_hdr.startswith("bytes="):
+            if not head_only and range_hdr and range_hdr.startswith("bytes="):
                 m = re.match(r"bytes=(\d*)-(\d*)", range_hdr)
                 if m:
                     start = int(m.group(1)) if m.group(1) else 0
@@ -142,12 +142,37 @@ def make_handler(registry: GameRegistry):
             self.send_header("Content-Length", str(fsize))
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
+            if head_only:
+                return
             with path.open("rb") as fh:
                 while True:
                     chunk = fh.read(65536)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
+
+        def do_HEAD(self) -> None:
+            parsed = urllib.parse.urlsplit(self.path)
+            path = parsed.path
+            if path.startswith("/api/game/"):
+                parts = [p for p in path.split("/") if p]
+                if len(parts) >= 4 and parts[3] == "asset":
+                    gid = urllib.parse.unquote(parts[2])
+                    rel = urllib.parse.unquote("/".join(parts[4:]))
+                    gdir = registry.game_dir(gid)
+                    if gdir:
+                        target = (gdir / rel).resolve()
+                        if str(target).startswith(str(gdir.resolve())) and target.is_file():
+                            self._send_file(target, head_only=True)
+                            return
+                self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+                return
+            rel = path.lstrip("/") or "index.html"
+            target = (APP_DIR / rel).resolve()
+            if str(target).startswith(str(APP_DIR.resolve())) and target.is_file():
+                self._send_file(target, head_only=True)
+                return
+            self.send_error(HTTPStatus.NOT_FOUND, "Not found")
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)

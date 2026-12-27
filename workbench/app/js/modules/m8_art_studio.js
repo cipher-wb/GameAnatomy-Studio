@@ -440,7 +440,16 @@ export async function renderM8ArtStudio(root, data, ctx) {
             <h2 style="margin:0 0 4px;">${escapeHtml(item.name)} <span class="badge badge-blue">3D 实时交互视口</span></h2>
             <div class="muted" style="font-size:12px;">${escapeHtml(item.mesh_stats || '')}${item.notes ? ' · ' + escapeHtml(item.notes) : ''}</div>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select id="sel-3d-light" class="select-sm" title="切换影棚 IBL 环境光与主光氛围">
+              <option value="studio" selected>影棚写实 (IBL+ACES)</option>
+              <option value="portrait">柔光人脸检视</option>
+              <option value="noir">暗黑冷调氛围</option>
+            </select>
+            <label class="muted" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;" title="调整 ACES 电影色调曝光">
+              曝光 <input id="rng-3d-exp" type="range" min="0.7" max="1.8" step="0.05" value="1.18" style="width:62px;" />
+            </label>
+            <button id="btn-3d-face" title="一键拉近镜头检视面部五官、发丝与材质">面部特写</button>
             <button id="btn-3d-wire">线框模式</button>
             <button id="btn-3d-spin">自动旋转</button>
             <button id="btn-3d-reset">重置镜头</button>
@@ -486,29 +495,94 @@ export async function renderM8ArtStudio(root, data, ctx) {
     `;
 
     const vp = host.querySelector('#three-viewport');
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(vp.clientWidth || 720, vp.clientHeight || 470);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
     vp.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, (vp.clientWidth || 720) / (vp.clientHeight || 470), 0.05, 1000);
+    const camera = new THREE.PerspectiveCamera(40, (vp.clientWidth || 720) / (vp.clientHeight || 470), 0.05, 1000);
     camera.position.set(0, 3, 8);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
 
-    scene.add(new THREE.HemisphereLight(0xfff6eb, 0x3a4766, 1.85));
-    const keyLight = new THREE.DirectionalLight(0xfff8f0, 2.0);
-    keyLight.position.set(6, 12, 10);
+    // Pure offline Studio PMREM IBL Environment (zero external CDN/HDR dependency!)
+    // Gives realistic PBR specular response on human skin, silk robes, steel blades, and armor across ALL 3D games.
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    pmremGen.compileEquirectangularShader();
+    let envRT = null;
+
+    function buildStudioEnvMap(preset) {
+      const envScene = new THREE.Scene();
+      const cfg = preset === 'portrait'
+        ? { bg: 0x262933, top: 0xfff8f0, topI: 3.4, key: 0xfff2e4, keyI: 4.2, fill: 0xdbeafe, fillI: 2.6, rim: 0xc7e2ff, rimI: 2.2, floor: 0x2a2d36 }
+        : preset === 'noir'
+        ? { bg: 0x0f141e, top: 0x9db8d8, topI: 2.0, key: 0xe2ecff, keyI: 3.4, fill: 0x647da3, fillI: 1.5, rim: 0x7dd3fc, rimI: 3.8, floor: 0x101520 }
+        : { bg: 0x1a202c, top: 0xfff5e8, topI: 2.8, key: 0xfff2e2, keyI: 4.5, fill: 0xcbd8ef, fillI: 2.2, rim: 0x8bd3ff, rimI: 3.2, floor: 0x1c2230 };
+
+      envScene.background = new THREE.Color(cfg.bg);
+      const panel = (color, intensity, w, h, pos, look) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide })
+        );
+        m.position.set(...pos);
+        m.lookAt(...look);
+        envScene.add(m);
+      };
+      // Overhead softbox, warm front-right key, cool front-left fill, crisp rear rim, soft ground bounce
+      panel(cfg.top, cfg.topI, 12, 12, [0, 8, 0], [0, 0, 0]);
+      panel(cfg.key, cfg.keyI, 8, 7, [7, 4.5, 7], [0, 1, 0]);
+      panel(cfg.fill, cfg.fillI, 8, 6, [-7.5, 3.2, 6.5], [0, 1, 0]);
+      panel(cfg.rim, cfg.rimI, 9, 5, [-3.5, 5.5, -8.5], [0, 1, 0]);
+      panel(cfg.rim, cfg.rimI * 0.65, 7, 5, [5.5, 4.0, -7.5], [0, 1, 0]);
+      panel(cfg.floor, 0.9, 18, 18, [0, -5, 0], [0, 0, 0]);
+
+      if (envRT) { try { envRT.dispose(); } catch {} }
+      envRT = pmremGen.fromScene(envScene, 0.04);
+      scene.environment = envRT.texture;
+      envScene.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+    }
+
+    const hemiLight = new THREE.HemisphereLight(0xfff6eb, 0x2b3448, 0.95);
+    scene.add(hemiLight);
+    const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.2);
+    keyLight.position.set(5, 9, 8);
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xcbd5e1, 0.95);
-    fillLight.position.set(-7, 5, 8);
+    const fillLight = new THREE.DirectionalLight(0xd4e2f4, 0.95);
+    fillLight.position.set(-7, 4.5, 7);
     scene.add(fillLight);
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.0);
-    rimLight.position.set(-6, 8, -10);
+    const rimLight = new THREE.DirectionalLight(0x8fd3ff, 1.35);
+    rimLight.position.set(-5, 7, -9);
     scene.add(rimLight);
     scene.add(new THREE.GridHelper(24, 24, 0x3b4861, 0x232b3a));
+
+    function applyLightPreset(preset) {
+      buildStudioEnvMap(preset);
+      if (preset === 'portrait') {
+        hemiLight.intensity = 1.15;
+        keyLight.color.setHex(0xfff7ee); keyLight.intensity = 2.05; keyLight.position.set(3.5, 5.5, 8.5);
+        fillLight.color.setHex(0xe8eef8); fillLight.intensity = 1.35; fillLight.position.set(-5.5, 4.0, 7.5);
+        rimLight.color.setHex(0xc8e4ff); rimLight.intensity = 0.95;
+      } else if (preset === 'noir') {
+        hemiLight.intensity = 0.55;
+        keyLight.color.setHex(0xdce8ff); keyLight.intensity = 2.0; keyLight.position.set(6, 10, 6);
+        fillLight.color.setHex(0x6b82a8); fillLight.intensity = 0.65; fillLight.position.set(-7, 4, 6);
+        rimLight.color.setHex(0x67e8f9); rimLight.intensity = 2.1;
+      } else {
+        hemiLight.intensity = 0.95;
+        keyLight.color.setHex(0xfff5e8); keyLight.intensity = 2.2; keyLight.position.set(5, 9, 8);
+        fillLight.color.setHex(0xd4e2f4); fillLight.intensity = 0.95; fillLight.position.set(-7, 4.5, 7);
+        rimLight.color.setHex(0x8fd3ff); rimLight.intensity = 1.35;
+      }
+    }
+    applyLightPreset('studio');
 
     const loader = new GLTFLoader();
     let activeRoot = null, mixer = null, clips = [], activeAction = null;
@@ -525,16 +599,30 @@ export async function renderM8ArtStudio(root, data, ctx) {
     const statusLbl = host.querySelector('#three-status');
     const packBar = host.querySelector('#three-pack-bar');
 
-    function fitCamera(obj) {
+    function fitCamera(obj, faceFocus = false) {
       const box = new THREE.Box3().setFromObject(obj);
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z, 0.5);
-      obj.position.y -= box.min.y;
-      box.setFromObject(obj);
+      if (!faceFocus) {
+        obj.position.y -= box.min.y;
+        box.setFromObject(obj);
+      }
       const c2 = box.getCenter(new THREE.Vector3());
+      if (faceFocus && size.y > 0.4) {
+        // Focus neatly on head, crown hair & collar (~87.5% height) without clipping the top of hair
+        const headY = box.min.y + size.y * 0.875;
+        controls.target.set(c2.x, headY, c2.z);
+        const fDist = Math.max(0.52, size.y * 0.43);
+        camera.position.set(c2.x + fDist * 0.14, headY + fDist * 0.05, c2.z + fDist);
+        camera.near = Math.max(0.01, fDist / 120);
+        camera.far = Math.max(500, maxDim * 40);
+        camera.updateProjectionMatrix();
+        controls.update();
+        return;
+      }
       controls.target.copy(c2);
-      const dist = maxDim * 1.65;
-      camera.position.set(c2.x + dist * 0.45, c2.y + dist * 0.38, c2.z + dist);
+      const dist = maxDim * 1.55;
+      camera.position.set(c2.x + dist * 0.36, c2.y + dist * 0.24, c2.z + dist);
       camera.near = Math.max(0.02, dist / 250);
       camera.far = Math.max(1000, dist * 40);
       camera.updateProjectionMatrix();
@@ -699,14 +787,29 @@ export async function renderM8ArtStudio(root, data, ctx) {
       });
     }
 
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
     loader.load(
       assetUrl(item.glb_url),
       gltf => {
         activeRoot = gltf.scene;
         activeRoot.traverse(o => {
           if (o.isMesh && o.material) {
-            o.material.wireframe = wireframe;
-            o.material.side = THREE.DoubleSide;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              m.wireframe = wireframe;
+              const mName = (m.name || '').toLowerCase();
+              const isEye = mName.includes('eye') && !mName.includes('brow') && !mName.includes('lash');
+              const isSkin = mName.includes('head') || mName.includes('skin') || mName.includes('face');
+              const isHair = mName.includes('hair') || mName.includes('brow') || mName.includes('lash');
+              if (!isEye) m.side = THREE.DoubleSide;
+              if (m.envMapIntensity !== undefined) {
+                m.envMapIntensity = isEye ? 1.35 : (isSkin ? 0.72 : (isHair ? 0.85 : 1.05));
+              }
+              for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+                if (m[tk]) m[tk].anisotropy = maxAniso;
+              }
+              m.needsUpdate = true;
+            }
           }
         });
         scene.add(activeRoot);
@@ -743,9 +846,12 @@ export async function renderM8ArtStudio(root, data, ctx) {
       playing = false; playBtn.textContent = '播放';
       activeAction.paused = false; mixer.setTime((activeAction.time + dt + dur) % dur); activeAction.paused = true;
     }
-    host.querySelector('#btn-3d-wire').addEventListener('click', () => { wireframe = !wireframe; if (activeRoot) activeRoot.traverse(o => { if (o.isMesh && o.material) o.material.wireframe = wireframe; }); });
+    host.querySelector('#sel-3d-light').addEventListener('change', e => applyLightPreset(e.target.value));
+    host.querySelector('#rng-3d-exp').addEventListener('input', e => { renderer.toneMappingExposure = Number(e.target.value) || 1.18; });
+    host.querySelector('#btn-3d-face').addEventListener('click', () => { if (activeRoot) fitCamera(activeRoot, true); });
+    host.querySelector('#btn-3d-wire').addEventListener('click', () => { wireframe = !wireframe; if (activeRoot) activeRoot.traverse(o => { if (o.isMesh && o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.wireframe = wireframe); } }); });
     host.querySelector('#btn-3d-spin').addEventListener('click', () => { autoSpin = !autoSpin; });
-    host.querySelector('#btn-3d-reset').addEventListener('click', () => { if (activeRoot) fitCamera(activeRoot); });
+    host.querySelector('#btn-3d-reset').addEventListener('click', () => { if (activeRoot) fitCamera(activeRoot, false); });
 
     const onResize = () => {
       const w = vp.clientWidth || 720, h = vp.clientHeight || 470;
@@ -773,6 +879,8 @@ export async function renderM8ArtStudio(root, data, ctx) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
       controls.dispose();
+      if (envRT) { try { envRT.dispose(); } catch {} }
+      try { pmremGen.dispose(); } catch {}
       renderer.dispose();
     };
   }
